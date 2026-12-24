@@ -2,7 +2,7 @@
 // how often (Garmin rate-limits), what happens to the sign-in tokens, and which note a manual sync writes
 // into. Each rule below is something a user would notice as a missed day, a request storm or a logout.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { asShown, App, appLanguage, Modal, Notice, Platform, Setting, TFile } from "../testUtils/mocks/obsidian";
+import { asShown, App, FileView, appLanguage, Modal, Notice, Platform, Setting, TFile } from "../testUtils/mocks/obsidian";
 import { FakeGarminProvider } from "../testUtils/fakeGarminProvider";
 import HealthSyncPlugin from "../src/main";
 import { DEFAULT_SETTINGS, type HealthSyncSettings } from "../src/settings";
@@ -30,7 +30,8 @@ interface Loaded {
 /** Create the plugin with the given data.json and run onload. */
 async function load(data: Partial<HealthSyncSettings> | null = null, setup: (app: App) => void = () => undefined, version = "0.11.1-test"): Promise<Loaded> {
 	const app = new App();
-	app.workspace.recentLeaf = { view: { containerEl: document.body } };
+	app.workspace.recentLeaf = { view: new FileView(document.body, () => app.workspace.activeFile) };
+	app.workspace.notePanes = [app.workspace.recentLeaf];
 	setup(app);
 	const plugin = new HealthSyncPlugin(app as never, { version } as never) as Loaded["plugin"];
 	plugin.data = data;
@@ -1383,6 +1384,34 @@ describe("the sign-in notice", () => {
 		expect(Modal.opened).toHaveLength(1);
 	});
 
+	it("comes back when the sign-in is cancelled, because syncing stays paused without a word otherwise", async () => {
+		const { button, provider } = await expired();
+		provider.attemptAllowed = false; // what a provider that needs a sign-in answers from now on
+		button.click();
+		Modal.opened[0]!.close();
+		await settle();
+		const open = Notice.recorded.filter((n) => n.button && !n.hidden);
+		expect(open.map((n) => n.message)).toEqual([asShown(en.noticeSessionExpired)]);
+	});
+
+	it("does not come back after a sign-in that worked", async () => {
+		const { button } = await expired();
+		button.click();
+		const modal = Modal.opened[0]!;
+		fill(modal, ["a@b.c", "pw"]);
+		press(modal, "button.mod-cta");
+		await vi.runAllTimersAsync();
+		expect(Notice.recorded.filter((n) => n.button && !n.hidden)).toEqual([]);
+	});
+
+	it("does not come back when the plugin is closed", async () => {
+		const { button, plugin } = await expired();
+		button.click();
+		plugin.onunload();
+		Modal.opened[0]!.close();
+		expect(Notice.recorded.filter((n) => n.button && !n.hidden)).toEqual([]);
+	});
+
 	it("goes away when the user signs in some other way", async () => {
 		const { notice, plugin } = await expired();
 		expect(notice.hidden).toBe(false);
@@ -1391,6 +1420,7 @@ describe("the sign-in notice", () => {
 		fill(modal, ["a@b.c", "pw"]);
 		press(modal, "button.mod-cta");
 		await vi.runAllTimersAsync();
+		expect(Notice.recorded.filter((n) => n.button && !n.hidden)).toEqual([]);
 		expect(notice.hidden).toBe(true);
 	});
 });

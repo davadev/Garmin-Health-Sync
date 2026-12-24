@@ -3,7 +3,7 @@
 // while Obsidian rebuilds them; other notes must never be touched, and a user who opened the properties again
 // must not have them closed under them.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App, TFile } from "../testUtils/mocks/obsidian";
+import { App, FileView, TFile } from "../testUtils/mocks/obsidian";
 import { withOtherActiveDocument } from "../testUtils/otherDocument";
 import { NoteProperties, type PropertiesMode } from "../src/note-properties";
 
@@ -33,7 +33,8 @@ beforeEach(() => {
 	hidden = new Set(["hrv", "steps", "running"]);
 	properties = new NoteProperties(app as never, { mode: () => mode, isDaily: (file) => file.path !== OTHER.path, hidden: () => hidden });
 	app.workspace.activeFile = DAILY;
-	app.workspace.recentLeaf = { view: { containerEl: host } };
+	app.workspace.recentLeaf = { view: new FileView(host, () => app.workspace.activeFile) };
+	app.workspace.notePanes = [app.workspace.recentLeaf];
 });
 afterEach(() => {
 	properties.cancel();
@@ -332,9 +333,35 @@ describe("while the side panel has the focus", () => {
 
 	it("does nothing without any note pane", async () => {
 		app.workspace.recentLeaf = null;
+		app.workspace.notePanes = [{ view: {} }]; // a pane that is not loaded yet has no file
 		showProperties(["hrv"]);
 		properties.fileOpened(DAILY as never);
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(app.commands.executed).toEqual([]);
+	});
+});
+
+describe("a daily note in the sidebar, next to another note in the main area", () => {
+	it("hides rows in the daily note only, never in the other note", async () => {
+		mode = "hide";
+		const pane = (active: boolean): string => `<div class="workspace-leaf${active ? " mod-active" : ""}"><div class="workspace-leaf-content"><div class="metadata-container"><div class="metadata-property" data-property-key="hrv"></div></div></div></div>`;
+		host.innerHTML = pane(false) + pane(true);
+		const [main, sidebar] = Array.from(host.querySelectorAll<HTMLElement>(".workspace-leaf-content"));
+		app.workspace.recentLeaf = { view: new FileView(main!, OTHER) }; // the sidebar never counts as the most recent leaf
+		app.workspace.notePanes = [app.workspace.recentLeaf, { view: new FileView(sidebar!, DAILY) }];
+		properties.fileOpened(DAILY as never);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(main!.querySelectorAll(".ghs-property-hidden")).toHaveLength(0);
+		expect(sidebar!.querySelectorAll(".ghs-property-hidden")).toHaveLength(1);
+	});
+
+	it("takes the active pane when the daily note is open twice", async () => {
+		mode = "fold";
+		host.innerHTML = '<div class="workspace-leaf"><div class="workspace-leaf-content"><div class="metadata-container is-collapsed"></div></div></div><div class="workspace-leaf mod-active"><div class="workspace-leaf-content"><div class="metadata-container"></div></div></div>';
+		app.workspace.notePanes = Array.from(host.querySelectorAll<HTMLElement>(".workspace-leaf-content")).map((el) => ({ view: new FileView(el, DAILY) }));
+		app.workspace.recentLeaf = app.workspace.notePanes[0]!;
+		properties.fileOpened(DAILY as never);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(app.commands.executed).toHaveLength(1);
 	});
 });

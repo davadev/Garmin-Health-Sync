@@ -381,6 +381,14 @@ export class WorkspaceLeaf {
 	}
 }
 
+/** A pane that shows a file. `file` can be a function, for a pane that always shows whatever note is active. */
+export class FileView {
+	constructor(public containerEl: HTMLElement, private readonly shown: TFile | null | (() => TFile | null)) {}
+	get file(): TFile | null {
+		return typeof this.shown === "function" ? this.shown() : this.shown;
+	}
+}
+
 export abstract class ItemView {
 	app: App;
 	contentEl: HTMLElement = document.createElement("div");
@@ -425,7 +433,10 @@ export class Workspace {
 	getRightLeaf(): WorkspaceLeaf | null {
 		return this.rightLeafAvailable ? new WorkspaceLeaf(this.app) : null;
 	}
+	/** The open notes, in the main area and in the sidebars; tests fill it. */
+	notePanes: { view: unknown }[] = [];
 	getLeavesOfType(type: string): WorkspaceLeaf[] {
+		if (type === "markdown") return this.notePanes as WorkspaceLeaf[];
 		return this.leaves.filter((l) => l.viewType === type);
 	}
 	detachLeavesOfType(type: string): void {
@@ -449,8 +460,8 @@ export class Workspace {
 		return this.activeFile;
 	}
 	/** The note pane used last, which stays the same while a side panel has the focus; tests set it. */
-	recentLeaf: { view: { containerEl: HTMLElement } } | null = null;
-	getMostRecentLeaf(): { view: { containerEl: HTMLElement } } | null {
+	recentLeaf: { view: unknown } | null = null;
+	getMostRecentLeaf(): { view: unknown } | null {
 		return this.recentLeaf;
 	}
 	// ---- test helpers ----

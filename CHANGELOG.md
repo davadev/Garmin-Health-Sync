@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.0-beta.3
+
+Two fixes for beta.1 and beta.2, found in a review before the stable release.
+
+### Fixed
+
+- Hiding and folding properties works for a daily note that is open in a sidebar. The betas looked at the note in the main area instead, and could hide rows there.
+- The sign-in notice comes back when the sign-in opened from it is closed without signing in. Automatic syncing stays paused until then, and nothing said so any more.
+
 ## 0.15.0-beta.2
 
 Fixes the notices of beta.1 on phones.

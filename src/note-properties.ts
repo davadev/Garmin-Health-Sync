@@ -1,4 +1,4 @@
-import type { App, TAbstractFile, TFile } from "obsidian";
+import { FileView, type App, type TAbstractFile, type TFile } from "obsidian";
 
 /**
  * What a daily note does with its properties block (the "Properties of daily notes" setting): nothing, fold it when
@@ -86,14 +86,20 @@ export class NoteProperties {
 
 	/** A note was changed (a sync wrote it): its hidden rows are worked out again, as its keys may have changed. */
 	noteChanged(file: TAbstractFile): void {
-		const block = this.block();
-		if (file === this.hiding && block) this.hide(block, this.hiding);
+		if (!this.hiding || file !== this.hiding) return;
+		const block = this.block(this.hiding);
+		if (block) this.hide(block, this.hiding);
 	}
 
-	/** The properties block of the note pane used last. Looked up in the pane, not in `activeDocument`: with the settings or, on a phone, the
-	 *  side panel open, Obsidian 1.16 has another document in focus. */
-	private block(): Element | null {
-		return this.app.workspace.getMostRecentLeaf()?.view.containerEl.querySelector(".metadata-container") ?? null;
+	/** The properties block of a pane that shows this note: the active pane, else the one used last, else any. Looked up in the pane, not in
+	 *  `activeDocument`: with the settings or, on a phone, the side panel open, Obsidian 1.16 has another document in focus. The pane used last
+	 *  is not enough on its own: it is never one in a sidebar, so for a daily note there it is a pane with another note. */
+	private block(file: TFile): Element | null {
+		const { workspace } = this.app;
+		const views = workspace.getLeavesOfType("markdown").map((leaf) => leaf.view).filter((view): view is FileView => view instanceof FileView && view.file === file);
+		const recent = workspace.getMostRecentLeaf()?.view;
+		const view = views.find((v) => v.containerEl.closest(".workspace-leaf.mod-active")) ?? views.find((v) => v === recent) ?? views[0];
+		return view?.containerEl.querySelector(".metadata-container") ?? null;
 	}
 
 	cancel(): void {
@@ -124,7 +130,7 @@ export class NoteProperties {
 		this.timer = window.setTimeout(() => {
 			this.timer = null;
 			if (this.app.workspace.getActiveFile() !== file) return;
-			const block = this.block();
+			const block = this.block(file);
 			if (block && this.parts().hide) {
 				this.observer?.disconnect();
 				this.hiding = file;
