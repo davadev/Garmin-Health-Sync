@@ -51,19 +51,19 @@
 	"overrides": {
 		"moment": "2.31.0",
 		"@eslint/config-array": {
-			"minimatch": "11.0.1"
+			"minimatch": "11.0.12"
 		},
 		"@typescript-eslint/typescript-estree": {
-			"minimatch": "11.0.1"
+			"minimatch": "11.0.12"
 		},
 		"eslint": {
-			"minimatch": "11.0.1"
+			"minimatch": "11.0.12"
 		},
 		"eslint-plugin-n": {
-			"minimatch": "11.0.1"
+			"minimatch": "11.0.12"
 		},
 		"eslint-plugin-json-schema-validator": {
-			"minimatch": "11.0.1",
+			"minimatch": "11.0.12",
 			"ajv": "8.20.0"
 		},
 		"json-schema-migrate": {
