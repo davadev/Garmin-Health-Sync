@@ -46,10 +46,6 @@ export function getLanguage(): string {
 	return appLanguage.current;
 }
 
-export function arrayBufferToBase64(buffer: ArrayBuffer): string {
-	return Buffer.from(buffer).toString("base64");
-}
-
 export function normalizePath(path: string): string {
 	let p = path.replace(/[  ]/g, " ").normalize("NFC");
 	p = p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
