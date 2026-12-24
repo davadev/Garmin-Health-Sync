@@ -53,6 +53,8 @@ export default class HealthSyncPlugin extends Plugin {
 	private lastAutoSyncAttempt = 0;
 	private loginRequiredNotice: ShownNotice | null = null;
 	private lastLoginNoticeAt = 0;
+	/** The sign-in was opened from the notice, which closed with that: it comes back if the user does not sign in. */
+	private signInFromNotice = false;
 	private credentialModalOpen = false;
 	/** No data.json existed when the plugin loaded: a new install, which gets no release notes. */
 	private freshInstall = false;
@@ -359,6 +361,7 @@ export default class HealthSyncPlugin extends Plugin {
 		this.unloading = true;
 		this.syncManager?.stopBackfill();
 		// a notice that stays until it is clicked would call into a plugin that is gone
+		this.signInFromNotice = false;
 		this.loginRequiredNotice?.hide();
 		this.loginRequiredNotice = null;
 		this.garminProvider?.closeActiveLogin();
@@ -607,6 +610,16 @@ export default class HealthSyncPlugin extends Plugin {
 		return Promise.resolve();
 	}
 
+	/** The sign-in opened from the notice was closed. Without a session the notice is shown again right away: automatic syncing stays paused
+	 *  until the user signs in and says nothing more about it. The browser sign-in, which starts by closing this one, takes it away when it works. */
+	private remindOfSignIn(): void {
+		if (!this.signInFromNotice) return;
+		this.signInFromNotice = false;
+		if (this.garminProvider.isSessionValid() && this.garminProvider.getAuthState() !== "needsUserLogin") return;
+		this.lastLoginNoticeAt = 0;
+		this.showGarminLoginRequiredNotice("sign-in was cancelled");
+	}
+
 	/** Browser-free sign-in (email + password, optional MFA code). Used on mobile. */
 	openCredentialLogin(onSuccess?: () => void): void {
 		if (this.credentialModalOpen) return;
@@ -615,7 +628,10 @@ export default class HealthSyncPlugin extends Plugin {
 		let previousAttemptAgo: number | null = null;
 		new CredentialLoginModal(this.app, this.settings.language, {
 			cooldown,
-			onClosed: () => { this.credentialModalOpen = false; },
+			onClosed: () => {
+				this.credentialModalOpen = false;
+				this.remindOfSignIn();
+			},
 			login: (email, password) => {
 				previousAttemptAgo = cooldown.noteAttempt();
 				return this.garminProvider.loginWithCredentials(email, password);
@@ -908,7 +924,10 @@ export default class HealthSyncPlugin extends Plugin {
 			duration: 0,
 			action: {
 				label: t("noticeLoginAction", this.settings.language),
-				run: () => this.background(this.loginViaBrowser(), "sign-in from the notice"),
+				run: () => {
+					this.signInFromNotice = true;
+					this.background(this.loginViaBrowser(), "sign-in from the notice");
+				},
 			},
 		});
 	}

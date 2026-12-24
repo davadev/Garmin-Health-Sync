@@ -13,7 +13,7 @@
  *   - requestUrl is called with throw:false; HTTP status is evaluated explicitly
  */
 
-import { requestUrl } from "obsidian";
+import { arrayBufferToBase64, requestUrl } from "obsidian";
 import { GarminAuthError } from "../../errors";
 
 // URL of the public consumer key endpoint (garth-style, no auth required)
@@ -159,10 +159,8 @@ export async function oauth1Header(
 		new TextEncoder().encode(baseString),
 	);
 
-	// ArrayBuffer → base64
-	oauth["oauth_signature"] = btoa(
-		String.fromCharCode(...new Uint8Array(sigBuffer)),
-	);
+	// OAuth 1.0a (RFC 5849, 3.4.2) sends the signature as base64
+	oauth["oauth_signature"] = arrayBufferToBase64(sigBuffer);
 
 	// Assemble the Authorization header (sorted)
 	return (
