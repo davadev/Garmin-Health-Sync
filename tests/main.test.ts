@@ -1376,51 +1376,22 @@ describe("the sign-in notice", () => {
 		return { ...loaded, notice, button };
 	}
 
-	it("offers a button that starts the sign-in and shows progress while it runs", async () => {
-		const { button } = await expired();
+	it("closes and opens the sign-in when its button is pressed", async () => {
+		const { button, notice } = await expired();
 		button.click();
-		expect(button.disabled).toBe(true);
-		expect(button.textContent).toBe(en.noticeLoginInProgress);
+		expect(notice.hidden).toBe(true);
 		expect(Modal.opened).toHaveLength(1);
 	});
 
-	it("closes after a successful sign-in", async () => {
-		const { button, notice, provider } = await expired();
-		button.click();
-		await settle(); // the dialog is open and the user has not signed in yet
+	it("goes away when the user signs in some other way", async () => {
+		const { notice, plugin } = await expired();
 		expect(notice.hidden).toBe(false);
+		plugin.openCredentialLogin();
 		const modal = Modal.opened[0]!;
 		fill(modal, ["a@b.c", "pw"]);
 		press(modal, "button.mod-cta");
 		await vi.runAllTimersAsync();
-		expect(provider.credentialCalls).toHaveLength(1);
 		expect(notice.hidden).toBe(true);
-	});
-
-	it("re-enables the button when the sign-in did not happen", async () => {
-		const { button } = await expired();
-		button.click();
-		await settle();
-		expect(button.disabled).toBe(false);
-		expect(button.textContent).toBe(en.noticeLoginAction);
-	});
-
-	it("closes the notice as soon as a session exists and the state is fine, even if the dialog was just closed", async () => {
-		const { button, notice, provider } = await expired();
-		provider.oauth1 = TOKEN1;
-		button.click();
-		await settle();
-		expect(notice.hidden).toBe(true);
-	});
-
-	it("keeps the notice and the button when the session exists but the provider still needs a login", async () => {
-		const { button, notice, provider } = await expired();
-		provider.oauth1 = TOKEN1;
-		provider.authState = "needsUserLogin";
-		button.click();
-		await settle();
-		expect(notice.hidden).toBe(false);
-		expect(button.disabled).toBe(false);
 	});
 });
 
@@ -1630,7 +1601,7 @@ describe("sign-in details", () => {
 		expect(loaded.plugin.data).toMatchObject({ garminOAuth1: "", garminOAuth2: "" });
 	});
 
-	it("a newer sign-in notice is not cleared by an older one's button", async () => {
+	it("signing in from an older sign-in notice clears the newer one too", async () => {
 		const loaded = await load({ language: "en" });
 		loaded.app.workspace.layoutReady();
 		await settle();
@@ -1645,7 +1616,7 @@ describe("sign-in details", () => {
 		fill(modal, ["a@b.c", "pw"]);
 		press(modal, "button.mod-cta");
 		await vi.runAllTimersAsync();
-		expect(second.hidden).toBe(false);
+		expect(second.hidden).toBe(true);
 	});
 });
 

@@ -125,6 +125,8 @@ describe("syncDate", () => {
 		expect(provider.fetchCalls).toEqual([{ date: DATE, enabledMetrics: ["steps", "sleep_score"] }]);
 		expect(frontmatter(NOTE)).toBe("---\nsteps: 8000\n---\n");
 		expect(msgs()).toEqual([en.noticeSyncing, en.noticeSyncSuccess]);
+		// the result does not queue behind the message that announced the sync
+		expect(Notice.recorded.map((n) => n.hidden)).toEqual([true, false]);
 	});
 
 	it("uses the user's language for notices", async () => {

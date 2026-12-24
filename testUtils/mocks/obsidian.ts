@@ -282,13 +282,17 @@ interface RecordedNotice {
 	message: string;
 	duration?: number;
 	hidden: boolean;
-	fragment: DocumentFragment;
+	/** What it shows: elements of its own, or null when it is the plain text Obsidian can draw natively. */
+	fragment: DocumentFragment | null;
 	/** Its button, when it has one. */
-	button: HTMLButtonElement | null;
+	readonly button: HTMLButtonElement | null;
+	/** The button added with Obsidian's own `addButton`. */
+	ownButton: HTMLButtonElement | null;
 }
 
 /** What a notice says now (it can change after it appeared), in the form of `message`. */
-export function noticeText(fragment: DocumentFragment): string {
+export function noticeText(fragment: DocumentFragment | null): string {
+	if (!fragment) return "";
 	return Array.from(fragment.querySelectorAll(".ghs-notice-title, .ghs-notice-detail")).map((el) => el.textContent ?? "").filter((text) => text !== "").join("\n");
 }
 
@@ -298,12 +302,37 @@ export const asShown = (text: string): string => text.replace(".\n", "\n");
 export class Notice {
 	static recorded: RecordedNotice[] = [];
 	private entry: RecordedNotice;
-	constructor(fragment: DocumentFragment, duration?: number) {
-		this.entry = { message: noticeText(fragment), duration, hidden: false, fragment, button: fragment.querySelector("button") };
+	constructor(message: string | DocumentFragment, duration?: number) {
+		const fragment = typeof message === "string" ? null : message;
+		this.entry = {
+			message: typeof message === "string" ? message : noticeText(message),
+			duration,
+			hidden: false,
+			fragment,
+			ownButton: null,
+			get button() {
+				return this.ownButton ?? this.fragment?.querySelector("button") ?? null;
+			},
+		};
 		Notice.recorded.push(this.entry);
 	}
 	hide(): void {
 		this.entry.hidden = true;
+	}
+	setMessage(message: string): this {
+		this.entry.message = message;
+		return this;
+	}
+	/** Like Obsidian's: pressing the button closes the notice, then runs the callback. */
+	addButton(label: string, run: () => void): this {
+		const button = document.createElement("button");
+		button.textContent = label;
+		button.addEventListener("click", () => {
+			this.hide();
+			run();
+		});
+		this.entry.ownButton = button;
+		return this;
 	}
 	/** Messages shown so far (test helper). */
 	static messages(): string[] {
