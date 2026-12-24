@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.0-beta.2
+
+Fixes the notices of beta.1 on phones.
+
+### Fixed
+
+- On a phone, notices are plain text with Obsidian's own button, so Obsidian 1.16 can draw them natively. The styled ones of beta.1 stayed in the page, where the note covered half of them while the side panel was open and the Stop button floated in the middle.
+- The result of a sync replaces the "Syncing" notice instead of waiting behind it.
+- The detail line of a notice is readable in the light theme on a computer.
+- The sign-in notice closes when its button is pressed and after any successful sign-in.
+
 ## 0.15.0-beta.1
 
 Maintenance update for Obsidian 1.16 on phones: tidier notices, an icon for every command, and fixes for side panels that have a document of their own.

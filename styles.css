@@ -1290,7 +1290,7 @@
 }
 
 /* The notice of a running history build: the text and a Stop button */
-/* A notice: a bold title, a smaller line that explains it, and a button when there is something to do */
+/* A notice: a bold title, a smaller line that explains it, and a button when there is something to do. Not on phones, see src/notice.ts */
 .ghs-notice {
 	display: flex;
 	flex-direction: column;
@@ -1304,8 +1304,9 @@
 	overflow-wrap: anywhere;
 }
 
+/* Dimmed from the notice's own colour: a notice is dark in the light theme too, where the muted text colour can hardly be read. */
 .ghs-notice-detail {
-	color: var(--text-muted);
+	opacity: 0.75;
 	font-size: 12px;
 	line-height: 1.4;
 	overflow-wrap: anywhere;
@@ -1317,33 +1318,6 @@
 
 .ghs-notice-action {
 	align-self: flex-start;
-}
-
-/* On a phone a notice covers the top of the note: the button sits beside the text instead of on a row of its own. */
-body.is-phone .ghs-notice {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-	gap: 1px 0;
-}
-
-body.is-phone .ghs-notice-title {
-	grid-column: 1;
-	font-size: 14px;
-}
-
-body.is-phone .ghs-notice-detail {
-	grid-column: 1;
-}
-
-body.is-phone .ghs-notice-action {
-	grid-column: 2;
-	grid-row: 1 / span 2;
-	align-self: center;
-	width: auto;
-	min-height: 36px;
-	margin: 0;
-	margin-inline-start: 12px;
 }
 
 .ghs-history-estimate {

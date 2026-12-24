@@ -8,7 +8,8 @@ import { Backfill } from "./history/backfill";
 import { isFetched, markFetched } from "./fetch-log";
 import type { HealthSyncSettings, MissingNoteBehaviour } from "./settings";
 import { t } from "./i18n/t";
-import { notify } from "./notice";
+import { notify, type ShownNotice } from "./notice";
+import type { TranslationKeys } from "./i18n/en";
 import { convertToImperial } from "./units";
 import { isLoginRequiredError } from "./errors";
 import { habitKeysOf } from "./providers/garmin/lifestyle";
@@ -128,14 +129,21 @@ export class SyncManager {
 			return "skipped-missing-note";
 		}
 
-		if (!quiet) notify(t("noticeSyncing", settings.language));
+		// the result takes the place of "Syncing": Obsidian 1.16 shows notices one at a time, so the result would wait behind it
+		let shown: ShownNotice | null = null;
+		const say = (key: TranslationKeys): void => {
+			if (quiet) return;
+			shown?.hide();
+			shown = notify(t(key, settings.language));
+		};
+		say("noticeSyncing");
 
 		try {
 			// Authenticate if needed
 			if (!this.provider.isSessionValid()) {
 				const authenticated = await this.provider.authenticate();
 				if (!authenticated.ok) {
-					if (!quiet) notify(t("noticeSyncError", settings.language));
+					say("noticeSyncError");
 					return "error";
 				}
 			}
@@ -153,7 +161,7 @@ export class SyncManager {
 			const hasData = Object.keys(data.metrics).length > 0 || Object.keys(data.activities).length > 0;
 			if (!hasData) {
 				console.warn("Garmin Health Sync: No data returned for", date);
-				if (!quiet) notify(t("noticeSyncNoData", settings.language));
+				say("noticeSyncNoData");
 				return "no-data";
 			}
 
@@ -164,15 +172,15 @@ export class SyncManager {
 			const mayCreate = await this.keepDay(date, data, enabledMetrics, settings);
 			await writeToDailyNote(this.app, date, outputData, this.noteOptions(settings, mayCreate && !waitForNote));
 
-			if (!quiet) notify(t("noticeSyncSuccess", settings.language));
+			say("noticeSyncSuccess");
 			return "synced";
 		} catch (error) {
 			if (isLoginRequiredError(error)) {
-				if (!quiet) notify(t("noticeLoginRequired", settings.language));
+				say("noticeLoginRequired");
 				throw error; // Caller pauses autoSync
 			}
 			console.error("Garmin Health Sync: Sync failed", error);
-			if (!quiet) notify(t("noticeSyncError", settings.language));
+			say("noticeSyncError");
 			return "error";
 		}
 	}

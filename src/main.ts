@@ -665,6 +665,8 @@ export default class HealthSyncPlugin extends Plugin {
 		if (success) {
 			this.saveTokens();
 			await this.saveSettings();
+			this.loginRequiredNotice?.hide();
+			this.loginRequiredNotice = null;
 			notify(t("noticeLoginSuccess", lang));
 			// Fresh login → state machine is ready; trigger a sync immediately.
 			this.lastAutoSyncAttempt = 0;
@@ -902,35 +904,13 @@ export default class HealthSyncPlugin extends Plugin {
 			this.loginRequiredNotice = null;
 		}
 
-		const notice = notify(t("noticeSessionExpired", this.settings.language), {
+		this.loginRequiredNotice = notify(t("noticeSessionExpired", this.settings.language), {
 			duration: 0,
 			action: {
 				label: t("noticeLoginAction", this.settings.language),
-				run: (button) => this.background(this.loginFromNotice(notice, button), "sign-in from the notice"),
+				run: () => this.background(this.loginViaBrowser(), "sign-in from the notice"),
 			},
 		});
-		this.loginRequiredNotice = notice;
-	}
-
-	private async loginFromNotice(notice: ShownNotice, button: HTMLButtonElement): Promise<void> {
-		button.disabled = true;
-		button.textContent = t("noticeLoginInProgress", this.settings.language);
-		await this.loginViaBrowser(() => {
-			// Mobile: the credential modal resolves after this handler returns.
-			notice.hide();
-			if (this.loginRequiredNotice === notice) this.loginRequiredNotice = null;
-		});
-
-		if (this.garminProvider.isSessionValid() && this.garminProvider.getAuthState() !== "needsUserLogin") {
-			// Review-C: loginViaBrowser() already triggered an auto-sync on success —
-			// just close the notice here, no second tryAutoSync.
-			notice.hide();
-			if (this.loginRequiredNotice === notice) this.loginRequiredNotice = null;
-			return;
-		}
-
-		button.disabled = false;
-		button.textContent = t("noticeLoginAction", this.settings.language);
 	}
 
 	private todayString(): string {
