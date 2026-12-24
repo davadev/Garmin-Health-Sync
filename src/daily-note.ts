@@ -1,4 +1,4 @@
-import { App, Notice, TFile, TFolder, moment, normalizePath, parseYaml, stringifyYaml } from "obsidian";
+import { App, TFile, TFolder, moment, normalizePath, parseYaml, stringifyYaml } from "obsidian";
 
 /**
  * Obsidian re-exports moment, but its type declarations resolve through the
@@ -12,6 +12,7 @@ import type { HealthData } from "./providers/provider";
 import { applyPrefix } from "./metrics";
 import { reverseGeocode } from "./geocoding";
 import { t } from "./i18n/t";
+import { notify } from "./notice";
 
 /** Date tokens understood when parsing a note path back into a date. */
 const DATE_TOKENS: { token: string; group: string; digits: number }[] = [
@@ -349,7 +350,7 @@ async function updateFrontmatter(
 		await backupFile(app, file, content, parsed.reason);
 		const msg = t("noticeFrontmatterBroken", language).replace("{path}", file.path).replace("{reason}", parsed.reason);
 		console.warn(msg);
-		new Notice(msg, 15000);
+		notify(msg, { duration: 15000 });
 		return false;
 	}
 

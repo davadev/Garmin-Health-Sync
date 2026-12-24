@@ -1,5 +1,5 @@
-import { Notice } from "obsidian";
 import { t } from "../i18n/t";
+import { notify, type ShownNotice } from "../notice";
 import type { BuildProgress, BuildResult } from "./backfill";
 
 /** "1 h 05 min", "12 min": plain units that read the same in every supported language. */
@@ -24,9 +24,8 @@ export function estimateMs(days: number, delayMs: number): number {
  * progress of a long run is never lost.
  */
 export class ProgressNotice {
-	private notice: Notice | null = null;
+	private notice: ShownNotice | null = null;
 	private text = "";
-	private line!: HTMLElement;
 
 	constructor(protected readonly lang: string, private readonly onStop: () => void, protected readonly statusBar: HTMLElement | null) {
 		statusBar?.classList.add("mod-clickable");
@@ -37,16 +36,12 @@ export class ProgressNotice {
 	/** Shows the notice again, with the latest text; an earlier one is removed. */
 	reveal(): void {
 		this.notice?.hide();
-		const fragment = createFragment();
-		const wrapper = fragment.createDiv({ cls: "ghs-history-notice" });
-		this.line = wrapper.createDiv({ cls: "ghs-history-text", text: this.text });
-		wrapper.createEl("button", { text: t("historyStop", this.lang) }).addEventListener("click", this.onStop);
-		this.notice = new Notice(fragment, 0);
+		this.notice = notify(this.text, { duration: 0, action: { label: t("historyStop", this.lang), run: this.onStop } });
 	}
 
 	setText(text: string, statusText: string): void {
 		this.text = text;
-		this.line.textContent = text;
+		this.notice?.setText(text);
 		this.statusBar?.setText(statusText);
 	}
 
@@ -91,9 +86,9 @@ export class BuildProgressUi extends ProgressNotice {
 			"gave-up": "historyGaveUp",
 			"login-required": "noticeLoginRequired",
 		}[result.status] as "historyDone" | "historyDoneWithErrors" | "historyStopped" | "historyGaveUp" | "noticeLoginRequired" | "noticeBackfillNothing";
-		new Notice(
+		notify(
 			t(key, this.lang).replace("{fetched}", String(result.fetched)).replace("{skipped}", String(result.skipped)).replace("{failed}", String(result.failed)).replace("{date}", result.date),
-			15000,
+			{ duration: 15000 },
 		);
 	}
 }

@@ -21,6 +21,8 @@ export function makeSortable(list: HTMLElement, onDrop: (ids: string[]) => void)
 			event.preventDefault();
 			row.addClass("ghs-sort-dragging");
 			// listeners on the document, not pointer capture: moving the row in the list would release the capture
+			// the list's own document, taken once: the panel can be in another window or, on phones since Obsidian 1.16, in a document of its own
+			const doc = list.ownerDocument;
 			const scroller = list.closest<HTMLElement>(".view-content");
 			const move = (e: Event): void => {
 				const y = (e as PointerEvent).clientY;
@@ -37,15 +39,15 @@ export function makeSortable(list: HTMLElement, onDrop: (ids: string[]) => void)
 				list.insertBefore(row, next ?? null);
 			};
 			const up = (): void => {
-				activeDocument.removeEventListener("pointermove", move);
-				activeDocument.removeEventListener("pointerup", up);
-				activeDocument.removeEventListener("pointercancel", up);
+				doc.removeEventListener("pointermove", move);
+				doc.removeEventListener("pointerup", up);
+				doc.removeEventListener("pointercancel", up);
 				row.removeClass("ghs-sort-dragging");
 				onDrop(idsOf(list));
 			};
-			activeDocument.addEventListener("pointermove", move);
-			activeDocument.addEventListener("pointerup", up);
-			activeDocument.addEventListener("pointercancel", up);
+			doc.addEventListener("pointermove", move);
+			doc.addEventListener("pointerup", up);
+			doc.addEventListener("pointercancel", up);
 		});
 
 		handle.addEventListener("keydown", (event) => {

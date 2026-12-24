@@ -33,6 +33,16 @@ describe("translations", () => {
 		});
 	}
 
+	// a notice text is a title, a line break and the detail (src/notice.ts); any other text is one line
+	it("splits the same texts into a title and a detail in every language, and only the texts of notices", () => {
+		const split = (table: Record<string, string>): string[] => Object.keys(table).filter((k) => table[k]!.includes("\n")).sort();
+		expect(split(en).filter((k) => !/^(notice|history|modalManualLogin)/.test(k))).toEqual([]);
+		for (const table of Object.values(languages)) expect(split(table)).toEqual(split(en));
+		for (const table of [en, ...Object.values(languages)] as Record<string, string>[]) {
+			expect(split(table).filter((k) => !/^[^\n]+\n[^\n]+$/.test(table[k]!))).toEqual([]);
+		}
+	});
+
 	it("English has no empty strings", () => {
 		expect(Object.values(en).filter((v) => v.trim() === "")).toEqual([]);
 	});

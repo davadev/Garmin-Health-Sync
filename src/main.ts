@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
+import { getLanguage, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { DEFAULT_SETTINGS, type BackfillJob, HealthSyncSettings, HealthSyncSettingTab } from "./settings";
 import { ManualLoginModal } from "./ui/manual-login-modal";
 import { CredentialLoginModal } from "./ui/credential-login-modal";
@@ -12,6 +12,7 @@ import { localDateString } from "./dates";
 import { GarminProvider } from "./providers/garmin/garmin-provider";
 import type { OAuth1Token, OAuth2Token } from "./providers/garmin/garmin-oauth";
 import { t } from "./i18n/t";
+import { notify, type ShownNotice } from "./notice";
 import { readStoredTokens, writeStoredTokens } from "./token-store";
 import { isLoginRequiredError } from "./errors";
 import { parseBirthYear } from "./panel/zones";
@@ -50,7 +51,7 @@ export default class HealthSyncPlugin extends Plugin {
 	/** The plugin is being unloaded: a running backfill ends but stays recorded, so it goes on at the next start. */
 	private unloading = false;
 	private lastAutoSyncAttempt = 0;
-	private loginRequiredNotice: Notice | null = null;
+	private loginRequiredNotice: ShownNotice | null = null;
 	private lastLoginNoticeAt = 0;
 	private credentialModalOpen = false;
 	/** No data.json existed when the plugin loaded: a new install, which gets no release notes. */
@@ -65,7 +66,7 @@ export default class HealthSyncPlugin extends Plugin {
 			console.error("Garmin Health Sync: onload failed", error);
 			const lang = (this.settings as HealthSyncSettings | undefined)?.language ?? "en";
 			const reason = error instanceof Error ? error.message : String(error);
-			new Notice(t("noticeLoadFailed", lang).replace("{error}", reason), 0);
+			notify(t("noticeLoadFailed", lang).replace("{error}", reason), { duration: 0 });
 			throw error;
 		}
 	}
@@ -88,6 +89,7 @@ export default class HealthSyncPlugin extends Plugin {
 		// Command: Sync Health Data
 		this.addCommand({
 			id: "sync-health-data",
+			icon: "refresh-cw",
 			name: t("commandSync", this.settings.language),
 			callback: () => this.manualSync(),
 		});
@@ -95,6 +97,7 @@ export default class HealthSyncPlugin extends Plugin {
 		// Command: Backfill health data: any range of days, up to the start of the Garmin account
 		this.addCommand({
 			id: "backfill-health-data",
+			icon: "calendar-sync",
 			name: t("commandBackfill", this.settings.language),
 			callback: () => this.openBackfill(),
 		});
@@ -102,6 +105,7 @@ export default class HealthSyncPlugin extends Plugin {
 		// Command: bring back the progress notice of a running backfill after it was dismissed; only listed while one runs
 		this.addCommand({
 			id: "show-progress",
+			icon: "loader",
 			name: t("commandShowProgress", this.settings.language),
 			checkCallback: (checking) => {
 				if (!this.syncManager.backfilling) return false;
@@ -113,6 +117,7 @@ export default class HealthSyncPlugin extends Plugin {
 		// Command: copy the Garmin values of the daily notes into the history notes (no Garmin requests)
 		this.addCommand({
 			id: "import-history-from-notes",
+			icon: "file-input",
 			name: t("commandImportHistory", this.settings.language),
 			callback: () => this.background(this.importHistory(), "import history"),
 		});
@@ -120,6 +125,7 @@ export default class HealthSyncPlugin extends Plugin {
 		// Command: Manual-ticket login fallback (issue #6)
 		this.addCommand({
 			id: "login-with-ticket",
+			icon: "key-round",
 			name: t("commandManualLogin", this.settings.language),
 			callback: () => this.openManualLogin(),
 		});
@@ -127,6 +133,7 @@ export default class HealthSyncPlugin extends Plugin {
 		// Command: Show what's new
 		this.addCommand({
 			id: "show-whats-new",
+			icon: "sparkles",
 			name: t("commandWhatsNew", this.settings.language),
 			callback: () => showWhatsNewNotes(this.app, this.settings.language, this.manifest.version),
 		});
@@ -136,6 +143,7 @@ export default class HealthSyncPlugin extends Plugin {
 		this.addRibbonIcon("activity", t("commandOpenPanel", this.settings.language), () => this.background(this.openPanel(), "open panel"));
 		this.addCommand({
 			id: "open-health-panel",
+			icon: "activity",
 			name: t("commandOpenPanel", this.settings.language),
 			callback: () => this.background(this.openPanel(), "open panel"),
 		});
@@ -215,7 +223,7 @@ export default class HealthSyncPlugin extends Plugin {
 		// a second run would fetch the same days again: the one that runs is shown instead
 		if (this.busyWithBackfill()) return;
 		if (!this.garminProvider.isConfigured()) {
-			new Notice(t("noticeLoginRequired", this.settings.language));
+			notify(t("noticeLoginRequired", this.settings.language));
 			return;
 		}
 		const enabled = this.enabledMetricKeys();
@@ -227,7 +235,7 @@ export default class HealthSyncPlugin extends Plugin {
 	private busyWithBackfill(): boolean {
 		// (the flag is set before the run has its notice, so a double click is caught too)
 		if (!this.syncManager.revealProgress() && !this.backfillRunning) return false;
-		new Notice(t("noticeBackfillRunning", this.settings.language), 8000);
+		notify(t("noticeBackfillRunning", this.settings.language), { duration: 8000 });
 		return true;
 	}
 
@@ -283,7 +291,7 @@ export default class HealthSyncPlugin extends Plugin {
 	private async importHistory(): Promise<void> {
 		const lang = this.settings.language;
 		const count = await importFromNotes(this.app, this.history, this.settings);
-		new Notice(t(count === 0 ? "noticeHistoryImportEmpty" : "noticeHistoryImported", lang).replace("{count}", String(count)));
+		notify(t(count === 0 ? "noticeHistoryImportEmpty" : "noticeHistoryImported", lang).replace("{count}", String(count)));
 	}
 
 	/**
@@ -308,7 +316,7 @@ export default class HealthSyncPlugin extends Plugin {
 		applyDetection(this.settings, found);
 		this.freshInstall = false;
 		await this.saveSettings();
-		new Notice(t("noticeDataDetected", this.settings.language).replace("{count}", String(found.notes)), 12000);
+		notify(t("noticeDataDetected", this.settings.language).replace("{count}", String(found.notes)), { duration: 12000 });
 		this.refreshPanels();
 	}
 
@@ -539,7 +547,7 @@ export default class HealthSyncPlugin extends Plugin {
 			await this.saveSettings();
 
 			if (synced > 0) {
-				new Notice(t("noticeAutoSyncDone", this.settings.language).replace("{count}", String(synced)));
+				notify(t("noticeAutoSyncDone", this.settings.language).replace("{count}", String(synced)));
 				console.debug(`Garmin Health Sync: Auto-sync done — ${synced}/${datesToSync.length} days synced`);
 			}
 		} catch (error) {
@@ -559,7 +567,7 @@ export default class HealthSyncPlugin extends Plugin {
 	/** Manual sync — context-dependent based on the open daily note */
 	async manualSync(): Promise<void> {
 		if (!this.garminProvider.isSessionValid()) {
-			new Notice(t("noticeLoginRequired", this.settings.language));
+			notify(t("noticeLoginRequired", this.settings.language));
 			return;
 		}
 
@@ -646,7 +654,7 @@ export default class HealthSyncPlugin extends Plugin {
 			return success;
 		} catch (error) {
 			console.error("Garmin Health Sync: manual ticket login failed", error);
-			new Notice(t("noticeManualLoginFailed", this.settings.language));
+			notify(t("noticeManualLoginFailed", this.settings.language));
 			return false;
 		}
 	}
@@ -657,13 +665,13 @@ export default class HealthSyncPlugin extends Plugin {
 		if (success) {
 			this.saveTokens();
 			await this.saveSettings();
-			new Notice(t("noticeLoginSuccess", lang));
+			notify(t("noticeLoginSuccess", lang));
 			// Fresh login → state machine is ready; trigger a sync immediately.
 			this.lastAutoSyncAttempt = 0;
 			this.lastLoginNoticeAt = 0; // reset throttle: report future errors immediately
 			this.background(this.tryAutoSync(), "auto-sync after sign-in");
 		} else {
-			new Notice(t(failureKey, lang));
+			notify(t(failureKey, lang));
 		}
 	}
 
@@ -733,7 +741,7 @@ export default class HealthSyncPlugin extends Plugin {
 		if (newest(next) <= newest(this.settings)) return;
 		Object.assign(this.settings, next);
 		this.background(this.saveSettings(), "save settings");
-		new Notice(t("noticeDailyNotesFollowed", this.settings.language).replace("{folder}", next.dailyNotePath || "/").replace("{format}", next.dailyNoteFormat), 12000);
+		notify(t("noticeDailyNotesFollowed", this.settings.language).replace("{folder}", next.dailyNotePath || "/").replace("{format}", next.dailyNoteFormat), { duration: 12000 });
 	}
 
 	/** Detect path and format from Periodic Notes / Daily Notes if not manually configured */
@@ -818,7 +826,7 @@ export default class HealthSyncPlugin extends Plugin {
 
 		// Detect language from Obsidian on first launch
 		if (!saved?.language) {
-			const obsidianLang = activeDocument.documentElement.lang.slice(0, 2);
+			const obsidianLang = getLanguage().slice(0, 2);
 			const supported = ["en", "de", "zh", "ja", "es", "fr"];
 			this.settings.language = supported.includes(obsidianLang) ? obsidianLang : "en";
 		}
@@ -870,7 +878,7 @@ export default class HealthSyncPlugin extends Plugin {
 	 *  reappear. The re-login then goes through the new OAuth flow. */
 	private async migrateLegacySession(): Promise<void> {
 		if (this.settings.garminSession && !this.garminProvider.isSessionValid()) {
-			new Notice(t("noticeMigrationReloginRequired", this.settings.language), 0);
+			notify(t("noticeMigrationReloginRequired", this.settings.language), { duration: 0 });
 			this.settings.garminSession = "";
 			// F10: await so the disk write completes — otherwise the migration notice
 			// reappears on every start if a crash happens before the write.
@@ -894,20 +902,17 @@ export default class HealthSyncPlugin extends Plugin {
 			this.loginRequiredNotice = null;
 		}
 
-		const fragment = createFragment();
-		const wrapper = fragment.createDiv();
-		wrapper.createDiv({ text: t("noticeSessionExpired", this.settings.language) });
-		const button = wrapper.createEl("button", {
-			text: t("noticeLoginAction", this.settings.language),
+		const notice = notify(t("noticeSessionExpired", this.settings.language), {
+			duration: 0,
+			action: {
+				label: t("noticeLoginAction", this.settings.language),
+				run: (button) => this.background(this.loginFromNotice(notice, button), "sign-in from the notice"),
+			},
 		});
-		const notice = new Notice(fragment, 0);
 		this.loginRequiredNotice = notice;
-		button.addEventListener("click", () => {
-			this.background(this.loginFromNotice(notice, button), "sign-in from the notice");
-		});
 	}
 
-	private async loginFromNotice(notice: Notice, button: HTMLButtonElement): Promise<void> {
+	private async loginFromNotice(notice: ShownNotice, button: HTMLButtonElement): Promise<void> {
 		button.disabled = true;
 		button.textContent = t("noticeLoginInProgress", this.settings.language);
 		await this.loginViaBrowser(() => {

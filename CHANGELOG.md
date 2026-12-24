@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.15.0-beta.1
+
+Maintenance update for Obsidian 1.16 on phones: tidier notices, an icon for every command, and fixes for side panels that have a document of their own.
+
+### Changed
+
+- Every notice has a short bold title and a smaller line with the detail. On a phone, its button (Stop, Log in again) sits beside the text. All six languages.
+- Notices with a detail line stay for 8 seconds, so there is time to read them.
+
+### Added
+
+- An icon for each of the seven commands, for the mobile toolbar and the command palette.
+- A "what's new" entry for 0.15.0 in all six languages.
+
+### Fixed
+
+- Hiding and folding the properties of daily notes looks in the note's own pane, not in whatever window or panel has the focus. Rows are also hidden while the side panel has the focus.
+- Moving cards in the side panel listens on the panel's own document, so a drag works in another window and always ends when it is let go.
+- The language of the plugin on a first start, and of place names, comes from Obsidian's language setting instead of the focused window.
+
+### Internal
+
+- Update ESLint, TypeScript ESLint, the Obsidian lint plugin and typings, Knip, globals, Node typings and `actions/setup-node`.
+- Close the open Dependabot alerts: `minimatch` 11.0.12 and `postcss-selector-parser` 7.2.1; also refresh `ws` and `semver`. Development dependencies only.
+- The weekly dependency report no longer pastes the error of a refused API call into its issue.
+
 ## 0.14.2
 
 Maintenance update. The week charts use the side panel's window when drawing their lines. The detail of the tested beta is in the `0.14.2-beta.1` GitHub release notes.

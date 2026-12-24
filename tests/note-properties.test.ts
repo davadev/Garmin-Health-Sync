@@ -4,6 +4,7 @@
 // must not have them closed under them.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, TFile } from "../testUtils/mocks/obsidian";
+import { withOtherActiveDocument } from "../testUtils/otherDocument";
 import { NoteProperties, type PropertiesMode } from "../src/note-properties";
 
 const note = (path: string): TFile => Object.assign(new TFile(), { path, name: path, basename: path.replace(/\.md$/, "") });
@@ -32,6 +33,7 @@ beforeEach(() => {
 	hidden = new Set(["hrv", "steps", "running"]);
 	properties = new NoteProperties(app as never, { mode: () => mode, isDaily: (file) => file.path !== OTHER.path, hidden: () => hidden });
 	app.workspace.activeFile = DAILY;
+	app.workspace.recentLeaf = { view: { containerEl: host } };
 });
 afterEach(() => {
 	properties.cancel();
@@ -274,5 +276,65 @@ describe("folding and hiding together", () => {
 		mode = "fold";
 		properties.modeChanged();
 		expect(rowsHidden()).toEqual([]);
+	});
+});
+
+// On phones, Obsidian 1.16 shows the side panel and the settings in documents of their own, so `activeDocument` is not
+// the document of the note while one of them has the focus.
+describe("while another document has the focus", () => {
+	withOtherActiveDocument();
+
+	it("hides the rows of the note, follows a sync, and shows them again", async () => {
+		mode = "hide";
+		showProperties(["tags", "hrv", "mood"]);
+		properties.fileOpened(DAILY as never);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(rowsHidden()).toEqual(["hrv"]);
+		hidden = new Set(["hrv", "mood"]);
+		properties.noteChanged(DAILY as never);
+		expect(rowsHidden()).toEqual(["hrv", "mood"]);
+		mode = "off";
+		properties.modeChanged();
+		expect(rowsHidden()).toEqual([]);
+	});
+
+	it("folds the properties of the note", async () => {
+		showProperties();
+		properties.fileOpened(DAILY as never);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(app.commands.executed).toEqual(["editor:toggle-fold-properties"]);
+	});
+});
+
+describe("while the side panel has the focus", () => {
+	it("hides the rows, but folds only once the note is the active pane, because the command acts on that one", async () => {
+		mode = "foldHide";
+		const block = showProperties(["hrv"]);
+		const pane = block.closest(".workspace-leaf")!;
+		pane.classList.remove("mod-active");
+		properties.fileOpened(DAILY as never);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(rowsHidden()).toEqual(["hrv"]);
+		expect(app.commands.executed).toEqual([]);
+		pane.classList.add("mod-active");
+		await vi.advanceTimersByTimeAsync(100);
+		expect(app.commands.executed).toHaveLength(1);
+	});
+
+	it("gives up folding after about two seconds", async () => {
+		showProperties().closest(".workspace-leaf")!.classList.remove("mod-active");
+		properties.fileOpened(DAILY as never);
+		await vi.advanceTimersByTimeAsync(5000);
+		host.querySelector(".workspace-leaf")!.classList.add("mod-active");
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(app.commands.executed).toEqual([]);
+	});
+
+	it("does nothing without any note pane", async () => {
+		app.workspace.recentLeaf = null;
+		showProperties(["hrv"]);
+		properties.fileOpened(DAILY as never);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(app.commands.executed).toEqual([]);
 	});
 });

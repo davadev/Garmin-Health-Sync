@@ -40,6 +40,12 @@ export const Platform = { ...PLATFORM_DEFAULTS };
 // Paths and YAML
 // ---------------------------------------------------------------------------
 
+/** The app's language; tests set it to model an Obsidian that does not run in English. */
+export const appLanguage = { current: "en" };
+export function getLanguage(): string {
+	return appLanguage.current;
+}
+
 export function normalizePath(path: string): string {
 	let p = path.replace(/[  ]/g, " ").normalize("NFC");
 	p = p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
@@ -271,20 +277,33 @@ export class Vault {
 // Notices
 // ---------------------------------------------------------------------------
 
+interface RecordedNotice {
+	/** The title, and the detail on a line of its own, as they were when the notice appeared (compare with `asShown`). */
+	message: string;
+	duration?: number;
+	hidden: boolean;
+	fragment: DocumentFragment;
+	/** Its button, when it has one. */
+	button: HTMLButtonElement | null;
+}
+
+/** What a notice says now (it can change after it appeared), in the form of `message`. */
+export function noticeText(fragment: DocumentFragment): string {
+	return Array.from(fragment.querySelectorAll(".ghs-notice-title, .ghs-notice-detail")).map((el) => el.textContent ?? "").filter((text) => text !== "").join("\n");
+}
+
+/** A text of `src/i18n` as `noticeText` gives it back: its title is shown without the full stop. */
+export const asShown = (text: string): string => text.replace(".\n", "\n");
+
 export class Notice {
-	static recorded: { message: string; duration?: number; hidden: boolean; fragment?: DocumentFragment; updates: string[] }[] = [];
-	private entry: { message: string; duration?: number; hidden: boolean; fragment?: DocumentFragment; updates: string[] };
-	constructor(message: string | DocumentFragment, duration?: number) {
-		const isText = typeof message === "string";
-		this.entry = { message: isText ? message : (message.textContent ?? ""), duration, hidden: false, updates: [], ...(isText ? {} : { fragment: message }) };
+	static recorded: RecordedNotice[] = [];
+	private entry: RecordedNotice;
+	constructor(fragment: DocumentFragment, duration?: number) {
+		this.entry = { message: noticeText(fragment), duration, hidden: false, fragment, button: fragment.querySelector("button") };
 		Notice.recorded.push(this.entry);
 	}
 	hide(): void {
 		this.entry.hidden = true;
-	}
-	/** Replaces the text of a notice that stays on screen; `message` keeps what it was created with, `updates` the later texts. */
-	setMessage(message: string): void {
-		this.entry.updates.push(message);
 	}
 	/** Messages shown so far (test helper). */
 	static messages(): string[] {
@@ -400,6 +419,11 @@ export class Workspace {
 	getActiveFile(): TFile | null {
 		return this.activeFile;
 	}
+	/** The note pane used last, which stays the same while a side panel has the focus; tests set it. */
+	recentLeaf: { view: { containerEl: HTMLElement } } | null = null;
+	getMostRecentLeaf(): { view: { containerEl: HTMLElement } } | null {
+		return this.recentLeaf;
+	}
 	// ---- test helpers ----
 	/** Obsidian finished loading the layout: run the callbacks registered with onLayoutReady. */
 	layoutReady(): void {
@@ -467,6 +491,7 @@ export class App {
 export interface Command {
 	id: string;
 	name: string;
+	icon?: string;
 	callback?: () => void;
 	checkCallback?: (checking: boolean) => boolean | void;
 }
@@ -888,6 +913,7 @@ export async function requestUrl(request: RequestUrlParam | string): Promise<Req
 
 export function resetObsidianMock(): void {
 	Object.assign(Platform, PLATFORM_DEFAULTS);
+	appLanguage.current = "en";
 	Notice.recorded = [];
 	Modal.opened = [];
 	Setting.all = [];

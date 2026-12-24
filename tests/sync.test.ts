@@ -2,7 +2,7 @@
 // called at all, what is written into the note, what the user is told, and how fast requests go out
 // (Garmin rate-limits). A wrong branch here is a missed day, a request storm, or a wrong logout.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { App, Notice, network as net } from "../testUtils/mocks/obsidian";
+import { asShown, App, Notice, network as net } from "../testUtils/mocks/obsidian";
 import { SyncManager } from "../src/sync";
 import { ProgressNotice } from "../src/history/progress";
 import { HistoryStore } from "../src/history/store";
@@ -204,7 +204,7 @@ describe("syncDate", () => {
 	it("refuses when the provider is not configured", async () => {
 		provider.configured = false;
 		expect(await sync.syncDate(DATE, settings())).toBe("error");
-		expect(msgs()).toEqual([en.noticeLoginRequired]);
+		expect(msgs()).toEqual([asShown(en.noticeLoginRequired)]);
 		expect(provider.fetchCalls).toEqual([]);
 	});
 
@@ -240,7 +240,7 @@ describe("syncDate", () => {
 		it("re-throws a login-required error after telling the user, so the caller can pause auto-sync", async () => {
 			provider.byDate.set(DATE, new LoginRequiredError());
 			await expect(sync.syncDate(DATE, settings())).rejects.toBeInstanceOf(LoginRequiredError);
-			expect(msgs()).toEqual([en.noticeSyncing, en.noticeLoginRequired]);
+			expect(msgs()).toEqual([en.noticeSyncing, asShown(en.noticeLoginRequired)]);
 		});
 
 		it("re-throws silently in quiet mode", async () => {
@@ -323,34 +323,34 @@ describe("backfill", () => {
 		const spy = vi.spyOn(ProgressNotice.prototype, "setText");
 		return { texts: () => spy.mock.calls.map((c) => c[0]), status: () => spy.mock.calls.map((c) => c[1]) };
 	}
-	const openNotices = (): typeof Notice.recorded => Notice.recorded.filter((n) => n.fragment && !n.hidden);
+	const openNotices = (): typeof Notice.recorded => Notice.recorded.filter((n) => n.button && !n.hidden);
 
 	it("syncs every day in the range, newest first, creates the notes and says how it went", async () => {
 		await run("2026-10-22", "2026-10-24");
 		expect(fetchedDates()).toEqual(["2026-10-24", "2026-10-23", "2026-10-22"]);
 		expect(app.vault.paths()).toEqual(["Daily/2026-10-22.md", "Daily/2026-10-23.md", "Daily/2026-10-24.md"]);
-		expect(msgs().at(-1)).toBe("Backfill done: 3 days fetched, 0 were already there");
+		expect(msgs().at(-1)).toBe("Backfill done\n3 days fetched, 0 were already there");
 		expect(Notice.recorded.at(-1)?.duration).toBe(15000);
 	});
 
 	it("shows where it is in a notice that stays on screen, and in the status bar text", async () => {
 		const spy = shown();
 		await run("2026-10-22", "2026-10-24");
-		expect(spy.texts()[0]).toBe("Backfill · 2026-10-24 · 0 of 3 days");
+		expect(spy.texts()[0]).toBe("Backfill · 2026-10-24\n0 of 3 days");
 		// the notice is updated at most once a second, so the last day may not show before the end
-		expect(spy.texts().at(-1)).toMatch(/^Backfill · 2026-10-22 · \d of 3 days · about 1 min left$/);
+		expect(spy.texts().at(-1)).toMatch(/^Backfill · 2026-10-22\n\d of 3 days · about 1 min left$/);
 		expect(spy.status().at(-1)).toMatch(/^Backfill \d+%$/);
 		vi.restoreAllMocks();
 		const german = shown();
 		await run("2026-10-23", "2026-10-24", settings({ language: "de", fetchLog: {} }));
-		expect(german.texts()[0]).toBe("Nachsynchronisierung · 2026-10-24 · 0 von 2 Tagen");
+		expect(german.texts()[0]).toBe("Nachsynchronisierung · 2026-10-24\n0 von 2 Tagen");
 		vi.restoreAllMocks();
 	});
 
 	it("shows a notice with a Stop button that stays until the end and is hidden afterwards", async () => {
 		await run("2026-10-24", "2026-10-24");
 		expect(Notice.recorded[0]).toMatchObject({ duration: 0, hidden: true });
-		expect(Notice.recorded[0]!.fragment?.querySelector("button")?.textContent).toBe(en.historyStop);
+		expect(Notice.recorded[0]!.button?.textContent).toBe(en.historyStop);
 	});
 
 	describe("the progress notice", () => {
@@ -361,7 +361,7 @@ describe("backfill", () => {
 			expect(sync.backfilling).toBe(true);
 			expect(sync.revealProgress()).toBe(true);
 			expect(openNotices()).toHaveLength(1);
-			expect(openNotices()[0]!.fragment!.querySelector(".ghs-history-text")?.textContent).toContain("0 of 3 days");
+			expect(openNotices()[0]!.fragment!.querySelector(".ghs-notice-detail")?.textContent).toContain("0 of 3 days");
 		});
 
 		it("has nothing to bring back when no backfill runs", () => {
@@ -376,7 +376,7 @@ describe("backfill", () => {
 			void sync.backfill("2026-10-22", "2026-10-24", settings());
 			await vi.advanceTimersByTimeAsync(0);
 			await sync.backfill("2026-10-23", "2026-10-25", settings());
-			expect(msgs()).toContain(en.noticeBackfillRunning);
+			expect(msgs()).toContain(asShown(en.noticeBackfillRunning));
 			expect(fetchedDates()).toEqual(["2026-10-24"]);
 			expect(openNotices()).toHaveLength(1);
 		});
@@ -393,7 +393,7 @@ describe("backfill", () => {
 			provider.onFetch = () => sync.stopBackfill();
 			await run("2026-10-22", "2026-10-24");
 			expect(fetchedDates()).toEqual(["2026-10-24"]);
-			expect(msgs().at(-1)).toBe("Backfill stopped at 2026-10-23. Run it again to continue.");
+			expect(msgs().at(-1)).toBe("Backfill stopped at 2026-10-23\nRun it again to continue.");
 			expect(sync.backfilling).toBe(false);
 		});
 
@@ -403,7 +403,7 @@ describe("backfill", () => {
 		});
 
 		it("stops from the button of the notice", async () => {
-			provider.onFetch = () => openNotices()[0]!.fragment!.querySelector("button")!.click();
+			provider.onFetch = () => openNotices()[0]!.button!.click();
 			await run("2026-10-22", "2026-10-24");
 			expect(fetchedDates()).toEqual(["2026-10-24"]);
 		});
@@ -434,7 +434,7 @@ describe("backfill", () => {
 			provider.fetchCalls = [];
 			await run("2026-10-10", "2026-10-14", s);
 			expect(provider.fetchCalls).toEqual([]);
-			expect(msgs().at(-1)).toBe(en.noticeBackfillNothing);
+			expect(msgs().at(-1)).toBe(asShown(en.noticeBackfillNothing));
 		});
 
 		it("are skipped inside a longer range: only the new days are asked for, and the progress counts those", async () => {
@@ -444,7 +444,7 @@ describe("backfill", () => {
 			const spy = shown();
 			await run("2026-10-08", "2026-10-14", s);
 			expect(fetchedDates()).toEqual(["2026-10-14", "2026-10-13", "2026-10-09", "2026-10-08"]);
-			expect(spy.texts()[0]).toBe("Backfill · 2026-10-14 · 0 of 4 days");
+			expect(spy.texts()[0]).toBe("Backfill · 2026-10-14\n0 of 4 days");
 			vi.restoreAllMocks();
 		});
 
@@ -547,7 +547,7 @@ describe("backfill", () => {
 		provider.byDate.set("2026-10-20", { metrics: { steps: 1 }, activities: {} });
 		await run("2025-01-01", "2026-10-20", settings({ missingNoteBehaviour: "history" }), { untilStart: true });
 		expect(provider.fetchCalls).toHaveLength(121);
-		expect(msgs().at(-1)).toBe("Backfill done: 121 days fetched, 0 were already there");
+		expect(msgs().at(-1)).toBe("Backfill done\n121 days fetched, 0 were already there");
 	});
 
 	it("passes the enabled metrics and uses the provider's recommended delay", async () => {
@@ -569,14 +569,14 @@ describe("backfill", () => {
 		provider.byDate.set("2026-10-23", { metrics: {}, activities: {} });
 		await run("2026-10-22", "2026-10-24");
 		expect(app.vault.paths()).not.toContain("Daily/2026-10-23.md");
-		expect(msgs().at(-1)).toBe("Backfill done: 3 days fetched, 0 were already there");
+		expect(msgs().at(-1)).toBe("Backfill done\n3 days fetched, 0 were already there");
 	});
 
 	it("retries a failed day, then goes on with the next and says how many failed", async () => {
 		provider.byDate.set("2026-10-23", new Error("429"));
 		await run("2026-10-22", "2026-10-24");
 		expect(fetchedDates()).toEqual(["2026-10-24", "2026-10-23", "2026-10-23", "2026-10-23", "2026-10-22"]);
-		expect(msgs().at(-1)).toBe("Backfill done: 2 days fetched, 0 were already there, 1 failed. Run the backfill again to retry them.");
+		expect(msgs().at(-1)).toBe("Backfill done, 1 failed\n2 days fetched, 0 were already there. Run the backfill again to retry the failed ones.");
 	});
 
 	describe("pacing (Garmin allows ~50 requests a minute)", () => {
@@ -651,7 +651,7 @@ describe("backfill", () => {
 		it("does nothing for a start after the end", async () => {
 			await run("2026-10-25", "2026-10-24");
 			expect(provider.fetchCalls).toEqual([]);
-			expect(msgs().at(-1)).toBe(en.noticeBackfillNothing);
+			expect(msgs().at(-1)).toBe(asShown(en.noticeBackfillNothing));
 		});
 
 		it("does nothing for empty or invalid dates", async () => {
@@ -665,7 +665,7 @@ describe("backfill", () => {
 		it("refuses when the provider is not configured", async () => {
 			provider.configured = false;
 			await run("2026-10-24", "2026-10-24");
-			expect(msgs()).toEqual([en.noticeLoginRequired]);
+			expect(msgs()).toEqual([asShown(en.noticeLoginRequired)]);
 		});
 
 		it("signs in first when there is no session", async () => {
@@ -680,8 +680,8 @@ describe("backfill", () => {
 			provider.authResult = { ok: false, cancelled: false };
 			await run("2026-10-24", "2026-10-24");
 			expect(provider.fetchCalls).toEqual([]);
-			expect(msgs().at(-1)).toBe(en.noticeLoginRequired);
-			expect(Notice.recorded.filter((n) => n.fragment).every((n) => n.hidden)).toBe(true);
+			expect(msgs().at(-1)).toBe(asShown(en.noticeLoginRequired));
+			expect(Notice.recorded.filter((n) => n.button).every((n) => n.hidden)).toBe(true);
 			expect(sync.backfilling).toBe(false);
 		});
 
@@ -689,7 +689,7 @@ describe("backfill", () => {
 			provider.byDate.set("2026-10-23", new LoginRequiredError());
 			await run("2026-10-22", "2026-10-25");
 			expect(fetchedDates()).toEqual(["2026-10-25", "2026-10-24", "2026-10-23"]);
-			expect(msgs().filter((m) => m === en.noticeLoginRequired)).toHaveLength(1);
+			expect(msgs().filter((m) => m === asShown(en.noticeLoginRequired))).toHaveLength(1);
 			expect(Notice.recorded[0]?.hidden).toBe(true);
 		});
 

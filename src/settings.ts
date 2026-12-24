@@ -2,7 +2,6 @@ import type { HabitInfo } from "./providers/garmin/lifestyle";
 import {
 	App,
 	PluginSettingTab,
-	Notice,
 	Setting,
 	SettingDefinition,
 	SettingDefinitionItem,
@@ -12,6 +11,7 @@ import { METRICS, getDefaultEnabledMetrics } from "./metrics";
 import { PANEL_CARDS } from "./panel/cards";
 import { maxHrAt, parseBirthYear } from "./panel/zones";
 import { t } from "./i18n/t";
+import { notify } from "./notice";
 import type { TranslationKeys } from "./i18n/en";
 import type { PropertiesMode } from "./note-properties";
 
@@ -282,7 +282,7 @@ export class HealthSyncSettingTab extends PluginSettingTab {
 		const text = this.plugin.getSyncDiagnostics();
 		try {
 			await navigator.clipboard.writeText(text);
-			new Notice(t("modalCredDiagnosticsCopied", lang));
+			notify(t("modalCredDiagnosticsCopied", lang));
 		} catch {
 			// Clipboard write blocked: show the text so it can be selected and copied by hand.
 			const area = el.createEl("textarea", { text });

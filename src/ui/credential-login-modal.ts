@@ -1,5 +1,6 @@
-import { App, ButtonComponent, Modal, Notice, Setting } from "obsidian";
+import { App, ButtonComponent, Modal, Setting } from "obsidian";
 import { t } from "../i18n/t";
+import { notify } from "../notice";
 import type { TranslationKeys } from "../i18n/en";
 import type { CredentialLoginOutcome } from "../providers/garmin/garmin-api";
 import { formatCountdown } from "../login-cooldown";
@@ -184,7 +185,7 @@ export class CredentialLoginModal extends Modal {
 			.onClick(async () => {
 				try {
 					await navigator.clipboard.writeText(this.handlers.getDiagnostics());
-					new Notice(t("modalCredDiagnosticsCopied", this.lang));
+					notify(t("modalCredDiagnosticsCopied", this.lang));
 				} catch {
 					// Clipboard write blocked: show the text so it can be selected and copied by hand.
 					const area = this.contentEl.createEl("textarea", { text: this.handlers.getDiagnostics() });
