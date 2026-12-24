@@ -2,7 +2,7 @@
 // how often (Garmin rate-limits), what happens to the sign-in tokens, and which note a manual sync writes
 // into. Each rule below is something a user would notice as a missed day, a request storm or a logout.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App, Modal, Notice, Platform, Setting, TFile } from "../testUtils/mocks/obsidian";
+import { asShown, App, appLanguage, Modal, Notice, Platform, Setting, TFile } from "../testUtils/mocks/obsidian";
 import { FakeGarminProvider } from "../testUtils/fakeGarminProvider";
 import HealthSyncPlugin from "../src/main";
 import { DEFAULT_SETTINGS, type HealthSyncSettings } from "../src/settings";
@@ -23,13 +23,14 @@ const TOKEN2 = { access_token: "at", refresh_token: "rt", expires_in: 3600, expi
 
 interface Loaded {
 	app: App;
-	plugin: HealthSyncPlugin & { data: unknown; commands: Map<string, { name: string; callback?: () => void; checkCallback?: (checking: boolean) => boolean | void }>; settingTabs: unknown[]; saves: number; statusBarItems: HTMLElement[] };
+	plugin: HealthSyncPlugin & { data: unknown; commands: Map<string, { name: string; icon?: string; callback?: () => void; checkCallback?: (checking: boolean) => boolean | void }>; settingTabs: unknown[]; saves: number; statusBarItems: HTMLElement[]; ribbonIcons: { icon: string }[] };
 	provider: FakeGarminProvider;
 }
 
 /** Create the plugin with the given data.json and run onload. */
 async function load(data: Partial<HealthSyncSettings> | null = null, setup: (app: App) => void = () => undefined, version = "0.11.1-test"): Promise<Loaded> {
 	const app = new App();
+	app.workspace.recentLeaf = { view: { containerEl: document.body } };
 	setup(app);
 	const plugin = new HealthSyncPlugin(app as never, { version } as never) as Loaded["plugin"];
 	plugin.data = data;
@@ -52,7 +53,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
 	FakeGarminProvider.instances = [];
-	document.documentElement.lang = "";
+	appLanguage.current = "en";
 });
 
 describe("what the Today card can show", () => {
@@ -79,20 +80,20 @@ describe("loading settings", () => {
 	});
 
 	it("takes the language from Obsidian on the first run only", async () => {
-		document.documentElement.lang = "de-AT";
+		appLanguage.current = "de-AT";
 		expect((await load(null)).plugin.settings.language).toBe("de");
 		expect((await load({ language: "fr" })).plugin.settings.language).toBe("fr");
 	});
 
-	it("falls back to English for an unsupported or missing Obsidian language", async () => {
-		document.documentElement.lang = "pt-BR";
+	it("falls back to English for a language the plugin does not have", async () => {
+		appLanguage.current = "pt-BR";
 		expect((await load(null)).plugin.settings.language).toBe("en");
-		document.documentElement.lang = "";
+		appLanguage.current = "en";
 		expect((await load(null)).plugin.settings.language).toBe("en");
 	});
 
 	it("does not detect a language again once one is saved", async () => {
-		document.documentElement.lang = "ja";
+		appLanguage.current = "ja";
 		expect((await load({ language: "en" })).plugin.settings.language).toBe("en");
 	});
 });
@@ -780,7 +781,7 @@ describe("auto-sync: pausing and signing in", () => {
 		loaded.app.workspace.layoutReady();
 		await vi.runAllTimersAsync();
 		expect(loaded.provider.fetchCalls).toEqual([]);
-		expect(Notice.recorded.map((n) => n.message)).toEqual([en.noticeSessionExpired + en.noticeLoginAction]);
+		expect(Notice.recorded.map((n) => n.message)).toEqual([asShown(en.noticeSessionExpired)]);
 		expect(Notice.recorded[0]?.duration).toBe(0);
 	});
 
@@ -817,7 +818,7 @@ describe("auto-sync: pausing and signing in", () => {
 		loaded.provider.defaultData = { metrics: { steps: 1 }, activities: {} };
 		loaded.app.workspace.layoutReady();
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeSessionExpired + en.noticeLoginAction);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeSessionExpired));
 	});
 
 	it("shows it when the provider ends up in needsUserLogin, even if the error looked different", async () => {
@@ -827,7 +828,7 @@ describe("auto-sync: pausing and signing in", () => {
 		loaded.app.workspace.layoutReady();
 		await vi.runAllTimersAsync();
 		// the first day fails inside syncDate (error outcome); the run itself does not throw, so no notice
-		expect(Notice.recorded.map((n) => n.message)).not.toContain(en.noticeSessionExpired + en.noticeLoginAction);
+		expect(Notice.recorded.map((n) => n.message)).not.toContain(asShown(en.noticeSessionExpired));
 	});
 
 	it("does not pause for transient failures: they only set a cooldown", async () => {
@@ -1026,7 +1027,7 @@ describe("manual sync", () => {
 		const loaded = await load({ language: "en" });
 		loaded.plugin.commands.get("sync-health-data")!.callback!();
 		await settle();
-		expect(Notice.recorded.map((n) => n.message)).toEqual([en.noticeLoginRequired]);
+		expect(Notice.recorded.map((n) => n.message)).toEqual([asShown(en.noticeLoginRequired)]);
 		expect(loaded.provider.fetchCalls).toEqual([]);
 	});
 
@@ -1099,7 +1100,7 @@ describe("manual sync", () => {
 		loaded.provider.byDate.set(dayString(1), new LoginRequiredError());
 		loaded.plugin.commands.get("sync-health-data")!.callback!();
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeSessionExpired + en.noticeLoginAction);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeSessionExpired));
 		expect(loaded.plugin.saves).toBeGreaterThan(0);
 	});
 
@@ -1108,7 +1109,7 @@ describe("manual sync", () => {
 		loaded.provider.byDate.set(dayString(1), new Error("503"));
 		loaded.plugin.commands.get("sync-health-data")!.callback!();
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.map((n) => n.message)).not.toContain(en.noticeSessionExpired + en.noticeLoginAction);
+		expect(Notice.recorded.map((n) => n.message)).not.toContain(asShown(en.noticeSessionExpired));
 	});
 
 	it("shows the sign-in notice when the provider reports needsUserLogin after an error", async () => {
@@ -1120,7 +1121,7 @@ describe("manual sync", () => {
 		};
 		loaded.plugin.commands.get("sync-health-data")!.callback!();
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeSessionExpired + en.noticeLoginAction);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeSessionExpired));
 	});
 });
 
@@ -1339,7 +1340,7 @@ describe("signing in with a ticket", () => {
 		loaded.provider.ticketResult = false;
 		const done = vi.fn();
 		const modal = await openManual(loaded, done);
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeManualLoginFailed);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeManualLoginFailed));
 		expect(done).not.toHaveBeenCalled();
 		expect(modal.isOpen).toBe(true);
 	});
@@ -1348,7 +1349,7 @@ describe("signing in with a ticket", () => {
 		const loaded = await load({ language: "en" });
 		loaded.provider.ticketResult = new Error("boom");
 		const modal = await openManual(loaded);
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeManualLoginFailed);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeManualLoginFailed));
 		expect(modal.isOpen).toBe(true);
 	});
 
@@ -1371,7 +1372,7 @@ describe("the sign-in notice", () => {
 		loaded.app.workspace.layoutReady();
 		await settle();
 		const notice = Notice.recorded[0]!;
-		const button = notice.fragment!.querySelector("button")!;
+		const button = notice.button!;
 		return { ...loaded, notice, button };
 	}
 
@@ -1562,7 +1563,7 @@ describe("failures outside a single day", () => {
 		};
 		loaded.app.workspace.layoutReady();
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeSessionExpired + en.noticeLoginAction);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeSessionExpired));
 	});
 
 	it("a manual sync that fails outside the day shows the notice only for needsUserLogin", async () => {
@@ -1576,7 +1577,7 @@ describe("failures outside a single day", () => {
 		loaded.provider.authState = "needsUserLogin";
 		loaded.plugin.commands.get("sync-health-data")!.callback!();
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeSessionExpired + en.noticeLoginAction);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeSessionExpired));
 	});
 });
 
@@ -1639,7 +1640,7 @@ describe("sign-in details", () => {
 		await settle();
 		const second = Notice.recorded[1]!;
 		expect(first.hidden).toBe(true);
-		first.fragment!.querySelector("button")!.click();
+		first.button!.click();
 		const modal = Modal.opened[0]!;
 		fill(modal, ["a@b.c", "pw"]);
 		press(modal, "button.mod-cta");
@@ -1733,7 +1734,7 @@ describe("background work that fails", () => {
 		const loaded = await load({ language: "en" });
 		loaded.app.workspace.layoutReady();
 		await settle();
-		const button = Notice.recorded[0]!.fragment!.querySelector("button")!;
+		const button = Notice.recorded[0]!.button!;
 		loaded.plugin.loginViaBrowser = () => Promise.reject(new Error("modal failed"));
 		const seen = await unhandledDuring(async () => {
 			button.click();
@@ -1905,7 +1906,7 @@ describe("setting up from the notes on a fresh install", () => {
 	});
 
 	it("says it in the plugin language", async () => {
-		const { app } = await load(null, (a) => { NOTES(a); document.documentElement.lang = "de"; }, "0.12.0");
+		const { app } = await load(null, (a) => { NOTES(a); appLanguage.current = "de"; }, "0.12.0");
 		app.workspace.layoutReady();
 		await settle();
 		expect(Notice.messages()).toContain(de.noticeDataDetected.replace("{count}", "2"));
@@ -1928,7 +1929,7 @@ describe("setting up from the notes on a fresh install", () => {
 		await settle();
 		expect(plugin.settings.panelEnabled).toBe(false);
 		expect(plugin.saves).toBe(saves);
-		expect(Notice.messages().some((m) => m.includes("Found Garmin data"))).toBe(false);
+		expect(Notice.messages().some((m) => m.includes("Garmin data found"))).toBe(false);
 	});
 
 	it("looks once more when Obsidian has indexed the vault, and not a third time", async () => {
@@ -2118,7 +2119,7 @@ describe("health panel", () => {
 
 describe("the backfill command", () => {
 	const historyLines = (app: App): string[] => app.vault.paths().filter((path) => path.includes("Garmin history")).flatMap((path) => app.vault.text(path).split("\n").filter((l) => /^\d{4}-/.test(l)));
-	const openNotices = (): (typeof Notice.recorded)[number][] => Notice.recorded.filter((n) => n.fragment && !n.hidden);
+	const openNotices = (): (typeof Notice.recorded)[number][] => Notice.recorded.filter((n) => n.button && !n.hidden);
 
 	interface Choices {
 		/** The first and the last day of the range, in days ago. */
@@ -2189,7 +2190,7 @@ describe("the backfill command", () => {
 		const before = Modal.opened.length;
 		loaded.plugin.commands.get("backfill-health-data")!.callback!();
 		expect(Modal.opened.length).toBe(before);
-		expect(Notice.recorded.at(-1)?.message).toBe(en.noticeLoginRequired);
+		expect(Notice.recorded.at(-1)?.message).toBe(asShown(en.noticeLoginRequired));
 	});
 
 	it("fetches the chosen days newest first, shows progress and a status bar item, and ends with a summary", async () => {
@@ -2202,7 +2203,7 @@ describe("the backfill command", () => {
 		expect(fetched(loaded.provider)).toEqual([dayString(1), dayString(2), dayString(3)]);
 		expect(loaded.app.vault.paths().filter((p) => /^\d{4}-/.test(p))).toHaveLength(3);
 		expect(loaded.plugin.statusBarItems[0]!.isConnected).toBe(false);
-		expect(Notice.recorded.at(-1)?.message).toBe("Backfill done: 3 days fetched, 0 were already there");
+		expect(Notice.recorded.at(-1)?.message).toBe("Backfill done\n3 days fetched, 0 were already there");
 		expect(loaded.plugin.saves).toBeGreaterThan(0);
 	});
 
@@ -2246,7 +2247,7 @@ describe("the backfill command", () => {
 		await settle();
 		expect(loaded.plugin.statusBarItems).toHaveLength(1);
 		expect(openNotices()).toHaveLength(1);
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeBackfillRunning);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeBackfillRunning));
 	});
 
 	it("shows the running backfill instead of opening a dialog, and leaves the recent days to the auto-sync", async () => {
@@ -2258,7 +2259,7 @@ describe("the backfill command", () => {
 		const dialogs = Modal.opened.length;
 		loaded.plugin.commands.get("backfill-health-data")!.callback!();
 		expect(Modal.opened.length).toBe(dialogs);
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeBackfillRunning);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeBackfillRunning));
 		loaded.app.workspace.fire("file-open", loaded.app.vault.getMarkdownFiles()[0]!);
 		await settle();
 		expect(loaded.provider.fetchCalls).toHaveLength(1);
@@ -2270,9 +2271,9 @@ describe("the backfill command", () => {
 		const loaded = await load(signedIn({ language: "en" }));
 		start(loaded, { from: 10 });
 		await settle();
-		(openNotices()[0]!.fragment!.querySelector("button") as HTMLButtonElement).click();
+		(openNotices()[0]!.button as HTMLButtonElement).click();
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.at(-1)?.message).toBe(`Backfill stopped at ${dayString(2)}. Run it again to continue.`);
+		expect(Notice.recorded.at(-1)?.message).toBe(`Backfill stopped at ${dayString(2)}\nRun it again to continue.`);
 		expect(fetched(loaded.provider)).toEqual([dayString(1)]);
 		expect(loaded.plugin.settings.backfillJob).toBeNull();
 	});
@@ -2285,7 +2286,7 @@ describe("the backfill command", () => {
 		await vi.runAllTimersAsync();
 		expect(loaded.provider.authCalls).toBe(1);
 		expect(fetched(loaded.provider)).toEqual([]);
-		expect(Notice.recorded.at(-1)?.message).toBe(en.noticeLoginRequired);
+		expect(Notice.recorded.at(-1)?.message).toBe(asShown(en.noticeLoginRequired));
 		expect(loaded.plugin.statusBarItems[0]!.isConnected).toBe(false);
 	});
 
@@ -2303,7 +2304,7 @@ describe("the backfill command", () => {
 		loaded.provider.byDate.set(dayString(2), new LoginRequiredError());
 		start(loaded);
 		await vi.runAllTimersAsync();
-		expect(Notice.recorded.map((n) => n.message)).toContain(en.noticeLoginRequired);
+		expect(Notice.recorded.map((n) => n.message)).toContain(asShown(en.noticeLoginRequired));
 		expect(fetched(loaded.provider)).toEqual([dayString(1), dayString(2)]);
 	});
 
@@ -2313,7 +2314,7 @@ describe("the backfill command", () => {
 		start(loaded, { from: 2, behaviour: "history" });
 		await vi.runAllTimersAsync();
 		// the days that could not be stored are failed days, left for the next run (not marked as fetched)
-		expect(Notice.recorded.map((n) => n.message).some((m) => m.includes("failed. Run the backfill again"))).toBe(true);
+		expect(Notice.recorded.map((n) => n.message).some((m) => m.includes("Run the backfill again to retry"))).toBe(true);
 		expect(loaded.plugin.statusBarItems[0]!.isConnected).toBe(false);
 		loaded.app.vault.failOn = null;
 		const dialogs = Modal.opened.length;
@@ -2413,7 +2414,7 @@ describe("the backfill command", () => {
 			expect(second.provider.fetchCalls.filter((c) => c.date <= dayString(5))).toEqual([]);
 			await vi.runAllTimersAsync();
 			expect(fetched(second.provider)).toEqual(expect.arrayContaining([dayString(12)]));
-			expect(Notice.recorded.some((n) => n.fragment)).toBe(true);
+			expect(Notice.recorded.some((n) => n.button)).toBe(true);
 			expect(second.plugin.settings.backfillJob).toBeNull();
 		});
 
@@ -2422,7 +2423,7 @@ describe("the backfill command", () => {
 			loaded.app.workspace.layoutReady();
 			loaded.plugin.unload();
 			await vi.advanceTimersByTimeAsync(20_000);
-			expect(Notice.recorded.filter((n) => n.fragment)).toEqual([]);
+			expect(Notice.recorded.filter((n) => n.button)).toEqual([]);
 		});
 
 		it("takes the job that is stored when it is due: a run that was started and finished meanwhile has cleared it", async () => {
@@ -2430,7 +2431,7 @@ describe("the backfill command", () => {
 			loaded.app.workspace.layoutReady();
 			loaded.plugin.settings.backfillJob = null;
 			await vi.advanceTimersByTimeAsync(20_000);
-			expect(Notice.recorded.filter((n) => n.fragment)).toEqual([]);
+			expect(Notice.recorded.filter((n) => n.button)).toEqual([]);
 		});
 
 		it("keeps the choices of a saved job", async () => {
@@ -2486,7 +2487,7 @@ describe("races between the sync and the rest of the plugin", () => {
 		const loaded = await load({});
 		loaded.app.workspace.layoutReady();
 		await settle();
-		const notice = Notice.recorded.find((n) => n.fragment);
+		const notice = Notice.recorded.find((n) => n.button);
 		expect(notice?.hidden).toBeFalsy();
 		loaded.plugin.onunload();
 		expect(notice?.hidden).toBe(true);
@@ -2499,5 +2500,21 @@ describe("the card order", () => {
 		expect(plugin.settings.panelOrder).toEqual(["steps", "hrv"]);
 		plugin.settings.panelOrder.push("sleep");
 		expect((await load(null)).plugin.settings.panelOrder).toEqual([]);
+	});
+});
+
+describe("the icons of the commands", () => {
+	it("gives every command its own icon, none of them one that Obsidian uses for the daily note", async () => {
+		const { plugin } = await load({ language: "en" });
+		const icons = [...plugin.commands.values()].map((command) => command.icon);
+		expect(icons).toHaveLength(7);
+		expect(icons.every((icon) => typeof icon === "string" && icon !== "")).toBe(true);
+		expect(new Set(icons).size).toBe(icons.length);
+		for (const taken of ["calendar", "calendar-days", "check-square"]) expect(icons).not.toContain(taken);
+	});
+
+	it("uses the icon of the panel for the command that opens it", async () => {
+		const { plugin } = await load({ language: "en" });
+		expect(plugin.commands.get("open-health-panel")?.icon).toBe(plugin.ribbonIcons[0]?.icon);
 	});
 });

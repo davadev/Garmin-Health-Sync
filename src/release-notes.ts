@@ -14,6 +14,16 @@ export interface ReleaseNote {
 
 const RELEASE_NOTES: ReleaseNote[] = [
 	{
+		version: "0.15.0",
+		title: "whatsNew0150Title",
+		intro: "whatsNew0150Intro",
+		items: [
+			{ title: "whatsNew0150Item1Title", text: "whatsNew0150Item1Text" },
+			{ title: "whatsNew0150Item2Title", text: "whatsNew0150Item2Text" },
+			{ title: "whatsNew0150Item3Title", text: "whatsNew0150Item3Text" },
+		],
+	},
+	{
 		version: "0.14.2",
 		title: "whatsNew0142Title",
 		intro: "whatsNew0142Intro",

@@ -94,8 +94,10 @@ function propertiesFigure(fig: HTMLElement, lang: string): void {
 /** What a running backfill shows: the notice at the top with its text and Stop button, and the status bar item. */
 function backfillFigure(fig: HTMLElement, lang: string): void {
 	const notice = fig.createDiv({ cls: "ghs-fig-notice" });
-	const text = t("historyProgress", lang).replace("{date}", "2026-10-14").replace("{done}", "3").replace("{total}", "8").replace("{eta}", "4 min");
-	notice.createDiv({ text });
+	const [title, detail] = t("historyProgress", lang).replace("{date}", "2026-10-14").replace("{done}", "3").replace("{total}", "8").replace("{eta}", "4 min").split("\n");
+	const text = notice.createDiv();
+	text.createDiv({ cls: "ghs-notice-title", text: title });
+	text.createDiv({ cls: "ghs-notice-detail", text: detail });
 	notice.createEl("button", { text: t("historyStop", lang) });
 	fig.createDiv({ cls: "ghs-fig-statusbar", text: t("historyStatusBar", lang).replace("{percent}", "38") });
 }

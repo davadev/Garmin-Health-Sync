@@ -1,5 +1,6 @@
-import { App, Modal, Notice, Platform, Setting } from "obsidian";
+import { App, Modal, Platform, Setting } from "obsidian";
 import { t } from "../i18n/t";
+import { notify } from "../notice";
 
 /** Manual-ticket login fallback (issue #6): some Garmin SSO widget variants
  *  never surface the service ticket inside the embedded login window. This
@@ -64,10 +65,10 @@ export class ManualLoginModal extends Modal {
 				.onClick(async () => {
 					try {
 						await navigator.clipboard.writeText(this.signinUrl);
-						new Notice(t("modalManualLoginCopied", this.lang));
+						notify(t("modalManualLoginCopied", this.lang));
 					} catch {
 						// Some mobile WebViews block clipboard writes: point to the other button instead.
-						new Notice(t("modalManualLoginCopyFailed", this.lang));
+						notify(t("modalManualLoginCopyFailed", this.lang));
 					}
 				}));
 
@@ -118,12 +119,12 @@ export class ManualLoginModal extends Modal {
 						clip = await navigator.clipboard.readText();
 					} catch {
 						// Some mobile WebViews block clipboard reads: point to the field instead.
-						new Notice(t("modalManualLoginClipboardBlocked", this.lang));
+						notify(t("modalManualLoginClipboardBlocked", this.lang));
 						return;
 					}
 					showPreview(clip);
 					if (!/ST-[0-9A-Za-z._-]+/.test(clip)) {
-						new Notice(t("modalManualLoginPasteEmpty", this.lang));
+						notify(t("modalManualLoginPasteEmpty", this.lang));
 						return;
 					}
 					await submit(clip);

@@ -39,6 +39,7 @@ export class NoteProperties {
 	private observer: MutationObserver | null = null;
 	/** The note whose rows are hidden. */
 	private hiding: TFile | null = null;
+	private readonly hiddenRows = new Set<Element>();
 
 	constructor(
 		private readonly app: App,
@@ -85,8 +86,14 @@ export class NoteProperties {
 
 	/** A note was changed (a sync wrote it): its hidden rows are worked out again, as its keys may have changed. */
 	noteChanged(file: TAbstractFile): void {
-		const block = activeDocument.querySelector(".workspace-leaf.mod-active .metadata-container");
+		const block = this.block();
 		if (file === this.hiding && block) this.hide(block, this.hiding);
+	}
+
+	/** The properties block of the note pane used last. Looked up in the pane, not in `activeDocument`: with the settings or, on a phone, the
+	 *  side panel open, Obsidian 1.16 has another document in focus. */
+	private block(): Element | null {
+		return this.app.workspace.getMostRecentLeaf()?.view.containerEl.querySelector(".metadata-container") ?? null;
 	}
 
 	cancel(): void {
@@ -100,7 +107,8 @@ export class NoteProperties {
 
 	/** Shows every row that was hidden. */
 	private unhide(): void {
-		for (const row of Array.from(activeDocument.querySelectorAll(`.${HIDDEN_CLASS}`))) row.removeClass(HIDDEN_CLASS);
+		for (const row of this.hiddenRows) row.removeClass(HIDDEN_CLASS);
+		this.hiddenRows.clear();
 	}
 
 	private hide(block: Element, file: TFile): void {
@@ -108,6 +116,7 @@ export class NoteProperties {
 		for (const row of Array.from(block.querySelectorAll(".metadata-property"))) {
 			const key = (row.getAttribute("data-property-key") ?? "").replace(PREFIX, "");
 			row.toggleClass(HIDDEN_CLASS, keys.has(key));
+			if (keys.has(key)) this.hiddenRows.add(row);
 		}
 	}
 
@@ -115,18 +124,20 @@ export class NoteProperties {
 		this.timer = window.setTimeout(() => {
 			this.timer = null;
 			if (this.app.workspace.getActiveFile() !== file) return;
-			const block = activeDocument.querySelector(".workspace-leaf.mod-active .metadata-container");
-			if (!block) {
-				if (attempt < MAX_ATTEMPTS) this.schedule(file, attempt + 1, fold);
-				return;
-			}
-			if (this.parts().hide) {
+			const block = this.block();
+			if (block && this.parts().hide) {
+				this.observer?.disconnect();
 				this.hiding = file;
 				this.hide(block, file);
 				this.observer = new MutationObserver(() => this.hide(block, file));
 				this.observer.observe(block, { childList: true, subtree: true });
 			}
-			if (!fold) return;
+			if (block && !fold) return;
+			// the fold command acts on the active pane, so it waits while something else has the focus
+			if (!block?.closest(".workspace-leaf.mod-active")) {
+				if (attempt < MAX_ATTEMPTS) this.schedule(file, attempt + 1, fold);
+				return;
+			}
 			this.folded = file.path;
 			if (!block.classList.contains("is-collapsed")) (this.app as unknown as CommandHost).commands.executeCommandById(FOLD_COMMAND);
 		}, attempt === 0 ? FIRST_DELAY_MS : RETRY_DELAY_MS);

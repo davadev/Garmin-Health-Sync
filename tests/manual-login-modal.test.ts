@@ -2,7 +2,7 @@
 // on phones where the keyboard covers half the screen and the clipboard may be blocked. Every outcome must
 // leave the user able to continue.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { App, Notice, Platform } from "../testUtils/mocks/obsidian";
+import { asShown, App, Notice, Platform } from "../testUtils/mocks/obsidian";
 import { ManualLoginModal } from "../src/ui/manual-login-modal";
 import { en } from "../src/i18n/en";
 import { de } from "../src/i18n/de";
@@ -125,7 +125,7 @@ describe("the browser link", () => {
 		const { root } = open();
 		const extra = root.querySelectorAll<HTMLElement>(".setting-item")[0]!.lastElementChild!.lastElementChild as HTMLElement;
 		extra.click();
-		await vi.waitFor(() => expect(Notice.recorded.map((n) => n.message)).toEqual([en.modalManualLoginCopyFailed]));
+		await vi.waitFor(() => expect(Notice.recorded.map((n) => n.message)).toEqual([asShown(en.modalManualLoginCopyFailed)]));
 		await new Promise((r) => setTimeout(r, 0));
 		process.off("unhandledRejection", unhandled);
 		expect(unhandled).not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ describe("the clipboard button", () => {
 		const onSubmit = vi.fn();
 		const { button } = open(onSubmit);
 		button(en.modalManualLoginPasteButton).click();
-		await vi.waitFor(() => expect(Notice.recorded.map((n) => n.message)).toEqual([en.modalManualLoginClipboardBlocked]));
+		await vi.waitFor(() => expect(Notice.recorded.map((n) => n.message)).toEqual([asShown(en.modalManualLoginClipboardBlocked)]));
 		expect(onSubmit).not.toHaveBeenCalled();
 	});
 
@@ -217,7 +217,7 @@ describe("the clipboard button", () => {
 		const onSubmit = vi.fn();
 		const { button, preview } = open(onSubmit);
 		button(en.modalManualLoginPasteButton).click();
-		await vi.waitFor(() => expect(Notice.recorded.map((n) => n.message)).toEqual([en.modalManualLoginPasteEmpty]));
+		await vi.waitFor(() => expect(Notice.recorded.map((n) => n.message)).toEqual([asShown(en.modalManualLoginPasteEmpty)]));
 		expect(onSubmit).not.toHaveBeenCalled();
 		expect(preview().textContent).toBe(en.modalManualLoginTicketNone);
 	});

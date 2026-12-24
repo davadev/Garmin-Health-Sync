@@ -3,7 +3,7 @@
  * Free to use, no API key required. Rate limit: 1 req/s per IP.
  */
 
-import { requestUrl } from "obsidian";
+import { getLanguage, requestUrl } from "obsidian";
 import { withTimeout } from "./timeout";
 
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse";
@@ -30,7 +30,7 @@ function cleanMultiscript(text: string): string {
  */
 export async function reverseGeocode(lat: number, lon: number): Promise<string | null> {
 	try {
-		const lang = activeDocument.documentElement.lang?.slice(0, 2) || "en";
+		const lang = getLanguage().slice(0, 2);
 		const url = `${NOMINATIM_URL}?lat=${lat}&lon=${lon}&format=json&zoom=14&accept-language=${lang}`;
 		// a place name is not worth a note that waits for it: a service that does not answer is no place
 		const response = await withTimeout(requestUrl({

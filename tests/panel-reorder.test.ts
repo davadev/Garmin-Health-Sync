@@ -3,6 +3,7 @@
 // never take the panel to a day that has not happened.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, WorkspaceLeaf } from "../testUtils/mocks/obsidian";
+import { withOtherActiveDocument } from "../testUtils/otherDocument";
 import { HealthPanelView } from "../src/panel/view";
 import { PANEL_CARDS, orderedCards } from "../src/panel/cards";
 import { makeSortable } from "../src/panel/sortable";
@@ -83,6 +84,34 @@ describe("makeSortable", () => {
 		expect(rows[0]!.classList.contains("ghs-sort-dragging")).toBe(false);
 		document.dispatchEvent(pointer("pointermove", 5));
 		expect(order(el)).toEqual(["b", "c", "a"]); // no longer follows the pointer
+	});
+
+	describe("in a panel whose document is not the active one", () => {
+		withOtherActiveDocument();
+
+		it("follows the pointer and lets go of it", () => {
+			const { list: el, rows, onDrop } = list();
+			rows[0]!.querySelector(".ghs-sort-handle")!.dispatchEvent(pointer("pointerdown"));
+			document.dispatchEvent(pointer("pointermove", 100));
+			expect(order(el)).toEqual(["b", "c", "a"]);
+			document.dispatchEvent(pointer("pointerup"));
+			expect(onDrop).toHaveBeenCalledWith(["b", "c", "a"]);
+		});
+	});
+
+	it("keeps following the pointer when another document becomes the active one during the drag", () => {
+		const { rows, onDrop } = list();
+		const g = globalThis as unknown as { activeDocument: Document };
+		const original = g.activeDocument;
+		rows[0]!.querySelector(".ghs-sort-handle")!.dispatchEvent(pointer("pointerdown"));
+		g.activeDocument = document.implementation.createHTMLDocument("");
+		try {
+			document.dispatchEvent(pointer("pointerup"));
+			document.dispatchEvent(pointer("pointerup"));
+		} finally {
+			g.activeDocument = original;
+		}
+		expect(onDrop).toHaveBeenCalledOnce();
 	});
 
 	it("scrolls the panel while a row is dragged to the top or the bottom edge, and not in between", () => {

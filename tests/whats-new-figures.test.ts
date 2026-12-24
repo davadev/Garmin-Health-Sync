@@ -42,7 +42,8 @@ describe("what's new figures", () => {
 
 	it("shows the notice of a running backfill with its stop button and the status bar text", () => {
 		const fig = draw("backfill");
-		expect(fig.querySelector(".ghs-fig-notice div")?.textContent).toBe("Backfill · 2026-10-14 · 3 of 8 days · about 4 min left");
+		expect(fig.querySelector(".ghs-notice-title")?.textContent).toBe("Backfill · 2026-10-14");
+		expect(fig.querySelector(".ghs-notice-detail")?.textContent).toBe("3 of 8 days · about 4 min left");
 		expect(fig.querySelector(".ghs-fig-notice button")?.textContent).toBe(en.historyStop);
 		expect(fig.querySelector(".ghs-fig-statusbar")?.textContent).toBe("Backfill 38%");
 	});

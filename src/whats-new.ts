@@ -1,5 +1,6 @@
-import { App, Notice } from "obsidian";
+import type { App } from "obsidian";
 import { t } from "./i18n/t";
+import { notify } from "./notice";
 import { notesOfLine, notesToShow } from "./release-notes";
 import { WhatsNewModal } from "./ui/whats-new-modal";
 
@@ -37,7 +38,7 @@ export function showWhatsNewIfDue(app: App, lang: string, version: string, fresh
 	if (sinceAppStartMs >= STARTUP_WINDOW_MS) {
 		if (read(app, HINTED_KEY) !== version) {
 			write(app, HINTED_KEY, version);
-			new Notice(t("noticeWhatsNewRestart", lang).replace("{version}", version), 12_000);
+			notify(t("noticeWhatsNewRestart", lang).replace("{version}", version), { duration: 12_000 });
 		}
 		return;
 	}

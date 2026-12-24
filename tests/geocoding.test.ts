@@ -1,20 +1,16 @@
 // Why it matters: reverse geocoding turns a workout's start coordinates into the place name written
 // into the note. It talks to a third-party service, so the request, the failure handling and the name
 // clean-up must be exact.
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { network } from "../testUtils/mocks/obsidian";
+import { describe, expect, it, vi } from "vitest";
+import { appLanguage, network } from "../testUtils/mocks/obsidian";
 import { reverseGeocode } from "../src/geocoding";
 
 const URL_RE = /^https:\/\/nominatim\.openstreetmap\.org\/reverse/;
 const reply = (address: Record<string, string> | undefined, status = 200) => ({ status, body: address === undefined ? {} : { address } });
 
-beforeEach(() => {
-	document.documentElement.lang = "";
-});
-
 describe("reverseGeocode request", () => {
-	it("asks Nominatim for the coordinates in the document language with a User-Agent", async () => {
-		document.documentElement.lang = "de-AT";
+	it("asks Nominatim for the coordinates in the language of Obsidian with a User-Agent", async () => {
+		appLanguage.current = "de-AT";
 		network.on(URL_RE, reply({ city: "Wien", country: "Österreich" }));
 		await reverseGeocode(48.2082, 16.3738);
 		const [call] = network.calls;
@@ -24,7 +20,7 @@ describe("reverseGeocode request", () => {
 		expect(call?.headers).toEqual({ "User-Agent": "ObsidianHealthSync/1.0" });
 	});
 
-	it("defaults to English when the document has no language", async () => {
+	it("asks for English place names when Obsidian runs in English", async () => {
 		network.on(URL_RE, reply({ city: "Bonn" }));
 		await reverseGeocode(50.7, 7.1);
 		expect(network.calls[0]?.url).toContain("accept-language=en");

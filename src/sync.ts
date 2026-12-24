@@ -1,4 +1,4 @@
-import { App, Notice } from "obsidian";
+import { App } from "obsidian";
 import type { HealthData, HealthProvider } from "./providers/provider";
 import { writeToDailyNote, dailyNoteExists } from "./daily-note";
 import type { HistoryStore } from "./history/store";
@@ -8,6 +8,7 @@ import { Backfill } from "./history/backfill";
 import { isFetched, markFetched } from "./fetch-log";
 import type { HealthSyncSettings, MissingNoteBehaviour } from "./settings";
 import { t } from "./i18n/t";
+import { notify } from "./notice";
 import { convertToImperial } from "./units";
 import { isLoginRequiredError } from "./errors";
 import { habitKeysOf } from "./providers/garmin/lifestyle";
@@ -111,7 +112,7 @@ export class SyncManager {
 		const waitForNote = options.waitForNote ?? false;
 
 		if (!this.provider.isConfigured()) {
-			new Notice(t("noticeLoginRequired", settings.language));
+			notify(t("noticeLoginRequired", settings.language));
 			return "error";
 		}
 
@@ -123,18 +124,18 @@ export class SyncManager {
 			dailyNoteFormat: settings.dailyNoteFormat,
 		})) {
 			console.debug("Garmin Health Sync: daily note missing/empty, sync skipped (waiting for note) for", date);
-			if (!quiet) new Notice(t("noticeSyncWaitingForNote", settings.language).replace("{date}", date));
+			if (!quiet) notify(t("noticeSyncWaitingForNote", settings.language).replace("{date}", date));
 			return "skipped-missing-note";
 		}
 
-		if (!quiet) new Notice(t("noticeSyncing", settings.language));
+		if (!quiet) notify(t("noticeSyncing", settings.language));
 
 		try {
 			// Authenticate if needed
 			if (!this.provider.isSessionValid()) {
 				const authenticated = await this.provider.authenticate();
 				if (!authenticated.ok) {
-					if (!quiet) new Notice(t("noticeSyncError", settings.language));
+					if (!quiet) notify(t("noticeSyncError", settings.language));
 					return "error";
 				}
 			}
@@ -152,7 +153,7 @@ export class SyncManager {
 			const hasData = Object.keys(data.metrics).length > 0 || Object.keys(data.activities).length > 0;
 			if (!hasData) {
 				console.warn("Garmin Health Sync: No data returned for", date);
-				if (!quiet) new Notice(t("noticeSyncNoData", settings.language));
+				if (!quiet) notify(t("noticeSyncNoData", settings.language));
 				return "no-data";
 			}
 
@@ -163,15 +164,15 @@ export class SyncManager {
 			const mayCreate = await this.keepDay(date, data, enabledMetrics, settings);
 			await writeToDailyNote(this.app, date, outputData, this.noteOptions(settings, mayCreate && !waitForNote));
 
-			if (!quiet) new Notice(t("noticeSyncSuccess", settings.language));
+			if (!quiet) notify(t("noticeSyncSuccess", settings.language));
 			return "synced";
 		} catch (error) {
 			if (isLoginRequiredError(error)) {
-				if (!quiet) new Notice(t("noticeLoginRequired", settings.language));
+				if (!quiet) notify(t("noticeLoginRequired", settings.language));
 				throw error; // Caller pauses autoSync
 			}
 			console.error("Garmin Health Sync: Sync failed", error);
-			if (!quiet) new Notice(t("noticeSyncError", settings.language));
+			if (!quiet) notify(t("noticeSyncError", settings.language));
 			return "error";
 		}
 	}
@@ -182,13 +183,13 @@ export class SyncManager {
 	 */
 	async backfill(fromDate: string, toDate: string, settings: HealthSyncSettings, options: BackfillRunOptions = {}): Promise<void> {
 		if (!this.provider.isConfigured()) {
-			new Notice(t("noticeLoginRequired", settings.language));
+			notify(t("noticeLoginRequired", settings.language));
 			return;
 		}
 		// two runs would fetch the same days twice and share one connection: the running one is shown instead
 		if (this.run) {
 			this.run.ui.reveal();
-			new Notice(t("noticeBackfillRunning", settings.language), 8000);
+			notify(t("noticeBackfillRunning", settings.language), { duration: 8000 });
 			return;
 		}
 
@@ -225,7 +226,7 @@ export class SyncManager {
 		} catch (error) {
 			console.error("Garmin Health Sync: backfill failed", error);
 			ui.dismiss();
-			new Notice(t("noticeSyncError", settings.language));
+			notify(t("noticeSyncError", settings.language));
 		} finally {
 			this.run = null;
 		}
